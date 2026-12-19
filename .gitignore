@@ -159,6 +159,6 @@ vite.config.ts.timestamp-*
 # Moonlighter
 !.env.example
 .DS_Store
-state/
-runs/
-MORNING_REPORT.md
+/state/
+/runs/
+/MORNING_REPORT.md
