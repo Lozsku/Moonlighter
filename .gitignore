@@ -162,3 +162,4 @@ vite.config.ts.timestamp-*
 /state/
 /runs/
 /MORNING_REPORT.md
+moonlighter.config.json
