@@ -46,7 +46,7 @@ describe("runs", () => {
   it("starts, resumes, and starts anew after finish", () => {
     const first = startOrResumeRun(ctx.db, fixedNow());
     expect(first.resumed).toBe(false);
-    expect(first.run.id).toBe("run-20261220T235900Z");
+    expect(first.run.id).toBe("run-20261220T235900000Z");
     const second = startOrResumeRun(ctx.db, fixedNow());
     expect(second.resumed).toBe(true);
     expect(second.run.id).toBe(first.run.id);
@@ -58,6 +58,17 @@ describe("runs", () => {
     const third = startOrResumeRun(ctx.db, fixedNow("2026-12-21T02:00:00.000Z"));
     expect(third.resumed).toBe(false);
     expect(third.run.id).not.toBe(first.run.id);
+  });
+
+  it("gives a distinct id to a run started again at the same instant", () => {
+    const now = fixedNow();
+    const first = startOrResumeRun(ctx.db, now);
+    finishRun(ctx.db, first.run.id, "finished", null, now);
+    const second = startOrResumeRun(ctx.db, now);
+    finishRun(ctx.db, second.run.id, "finished", null, now);
+    const third = startOrResumeRun(ctx.db, now);
+    expect(second.run.id).toBe(`${first.run.id}-2`);
+    expect(third.run.id).toBe(`${first.run.id}-3`);
   });
 
   it("records heartbeat, usage, gates and stop reason", () => {

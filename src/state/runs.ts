@@ -47,13 +47,20 @@ function requireRun(db: DatabaseSync, runId: string): Run {
 }
 
 function newRunId(date: Date): string {
-  const stamp = date.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const stamp = date.toISOString().replace(/[-:.]/g, "");
   return `run-${stamp}`;
+}
+
+function freeRunId(db: DatabaseSync, base: string): string {
+  const exists = db.prepare("SELECT 1 AS found FROM runs WHERE id = ?");
+  let id = base;
+  for (let n = 2; exists.get(id); n++) id = `${base}-${n}`;
+  return id;
 }
 
 function insertRun(db: DatabaseSync, now: Clock): Run {
   const date = now();
-  const id = newRunId(date);
+  const id = freeRunId(db, newRunId(date));
   db.prepare("INSERT INTO runs (id, started_at, status) VALUES (?, ?, 'running')").run(id, date.toISOString());
   return requireRun(db, id);
 }
