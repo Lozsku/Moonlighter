@@ -144,3 +144,16 @@ Result: 42 tests, about 99% line coverage on `src/`. They passed three runs in a
 5. **Failed jobs were terminal forever.** Fix: requeue failed jobs at the start of each fresh (not resumed) run.
 
 **Lesson:** fakes passed while real-world details broke. The env needed by the Keychain, Git's pathspec rules and a cascade of failures only showed up against the real repo, the real Tirion and the real SonarQube.
+
+**Second live end-to-end dry run: the first complete fix.** Issue `python:S5754` (bare `except:`) in `tidepool/cli.py:36`, about 39 s end to end:
+
+| Step | Time | Result |
+| --- | --- | --- |
+| fix (Omega → Tirion `sess_d6ef6d3721b943c6`) | 12.6 s | `except:` became `except (ValueError, TypeError):`, 2 lines, 79k Tirion tokens |
+| test (`pytest -q` in the clone) | 0.7 s | passed |
+| scan (local `@sonar/scan` into the verify project, then CE task wait) | 23.2 s | 30 issues became 29, target gone, 0 new |
+| decide | 7 ms | accepted: "tests passed / SonarQube no longer reports python:S5754 / 0 new issues / diff: 2 lines" |
+| open_pr (dry run) | 9 ms | would open `moonlighter/python-s5754-aakqkudo` |
+
+- **The fresh run requeued the 27 jobs failed by the first run,** as designed.
+- **Bug: the explanation used the fallback text.** `loadDotEnv` fed `.env` into the config only, while Omega's `google:` route reads `process.env.GEMINI_API_KEY`. The fix copies only model-provider keys into `process.env`; Sonar and GitHub tokens stay out of it, so child processes never see them.
