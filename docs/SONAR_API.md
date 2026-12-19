@@ -49,6 +49,7 @@ Checked on 2026-12-20 against Sonar's official OpenAPI file, `https://api-docs.s
 - **Parameters:** `projectKey`, `status` (`TO_REVIEW` or `REVIEWED`), `resolution`, `files`, `p`, `ps` (default 100).
 - **Response:** `{ paging, hotspots, components }`.
 - Marked deprecated, with no replacement named in the spec.
+- **Hotspot fields** (from the spec's example): `key`, `component` (`<projectKey>:<path>`), `project`, `securityCategory`, `vulnerabilityProbability` (`LOW`, `MEDIUM` or `HIGH`), `status`, `line`, `message`, `textRange`, `ruleKey`.
 - The Scout never fixes hotspots. It records them as skipped ("needs human review").
 
 ## `GET /api/qualitygates/project_status`
@@ -67,7 +68,9 @@ Checked on 2026-12-20 against Sonar's official OpenAPI file, `https://api-docs.s
 ## `GET /api/rules/show`
 
 - **Parameters:** `key` (required), `organization` (required).
-- **Response:** `rule.{ name, htmlDesc, mdDesc, descriptionSections, impacts }`. This is what the Fixer gives Tirion to explain the rule.
+- **Response:** `rule.{ key, repo, name, htmlDesc, mdDesc, descriptionSections, impacts, params[] }`. This is what the Fixer gives Tirion to explain the rule.
+- `mdDesc` contains HTML in the example, despite its name, so strip the tags before putting it in a prompt.
+- `params[]` holds thresholds such as `{ key: "Threshold", defaultValue: "10" }`.
 
 ## Analysis constraints (from docs.sonarsource.com)
 
