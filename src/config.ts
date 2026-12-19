@@ -1,10 +1,17 @@
 import { existsSync, readFileSync } from "node:fs";
 
-export type ModelProvider = "gemini" | "ollama" | "anthropic" | "openai";
-const PROVIDERS: readonly string[] = ["gemini", "ollama", "anthropic", "openai"];
-
 export interface Config {
-  target: { repoPath: string; githubRepo: string; baseBranch: string; sonarProjectKey: string; sonarHost: string };
+  target: {
+    repoPath?: string;
+    workDir: string;
+    githubRepo: string;
+    baseBranch: string;
+    setupCommand: string;
+    testCommand: string;
+    sonarProjectKey: string;
+    sonarHost: string;
+  };
+  tirion: { command: string; timeoutSeconds: number };
   limits: {
     maxFixesPerNight: number;
     maxAttemptsPerIssue: number;
@@ -12,9 +19,10 @@ export interface Config {
     maxEffortMinutes: number;
     budgetUsd: number;
     budgetTokens: number;
+    maxTokensPerAgentCall: number;
   };
   scout: { denyRules: string[]; allowRules: string[]; skipSecurity: boolean };
-  model: { provider: ModelProvider; name: string };
+  model: { id: string };
   dryRun: boolean;
   paths: { stateDb: string; logDir: string };
   heartbeatSeconds: number;
@@ -27,7 +35,8 @@ type Env = Record<string, string | undefined>;
 type Obj = Record<string, unknown>;
 
 const DEFAULTS = {
-  target: { baseBranch: "main", sonarHost: "https://sonarcloud.io" },
+  target: { baseBranch: "main", sonarHost: "https://sonarcloud.io", workDir: "state/target", setupCommand: "" },
+  tirion: { command: "tirion", timeoutSeconds: 900 },
   limits: {
     maxFixesPerNight: 10,
     maxAttemptsPerIssue: 2,
@@ -35,6 +44,7 @@ const DEFAULTS = {
     maxEffortMinutes: 30,
     budgetUsd: 5,
     budgetTokens: 2000000,
+    maxTokensPerAgentCall: 20000,
   },
   scout: { denyRules: ["python:S1135"], allowRules: [] as string[], skipSecurity: true },
   dryRun: true,
@@ -94,10 +104,15 @@ function stringList(obj: Obj, path: string, key: string, fallback: string[]): st
 
 function parseTarget(raw: Obj): Config["target"] {
   const t = section(raw, "target", true);
+  const repoPath = t.repoPath === undefined ? undefined : field<string>(t, "target", "repoPath", "string");
+  const setupCommand = t.setupCommand === "" ? "" : field(t, "target", "setupCommand", "string", DEFAULTS.target.setupCommand);
   return {
-    repoPath: field(t, "target", "repoPath", "string"),
+    ...(repoPath === undefined ? {} : { repoPath }),
+    workDir: field(t, "target", "workDir", "string", DEFAULTS.target.workDir),
     githubRepo: field(t, "target", "githubRepo", "string"),
     baseBranch: field(t, "target", "baseBranch", "string", DEFAULTS.target.baseBranch),
+    setupCommand,
+    testCommand: field(t, "target", "testCommand", "string"),
     sonarProjectKey: field(t, "target", "sonarProjectKey", "string"),
     sonarHost: field(t, "target", "sonarHost", "string", DEFAULTS.target.sonarHost),
   };
@@ -113,6 +128,15 @@ function parseLimits(raw: Obj): Config["limits"] {
     maxEffortMinutes: positive(l, "limits", "maxEffortMinutes", d.maxEffortMinutes),
     budgetUsd: positive(l, "limits", "budgetUsd", d.budgetUsd),
     budgetTokens: positive(l, "limits", "budgetTokens", d.budgetTokens),
+    maxTokensPerAgentCall: positive(l, "limits", "maxTokensPerAgentCall", d.maxTokensPerAgentCall),
+  };
+}
+
+function parseTirion(raw: Obj): Config["tirion"] {
+  const t = section(raw, "tirion");
+  return {
+    command: field(t, "tirion", "command", "string", DEFAULTS.tirion.command),
+    timeoutSeconds: positive(t, "tirion", "timeoutSeconds", DEFAULTS.tirion.timeoutSeconds),
   };
 }
 
@@ -127,11 +151,7 @@ function parseScout(raw: Obj): Config["scout"] {
 
 function parseModel(raw: Obj): Config["model"] {
   const m = section(raw, "model", true);
-  const provider = field<string>(m, "model", "provider", "string");
-  if (!PROVIDERS.includes(provider)) {
-    throw new Error(`Config field "model.provider" must be one of ${PROVIDERS.join(", ")} (got "${provider}")`);
-  }
-  return { provider: provider as ModelProvider, name: field(m, "model", "name", "string") };
+  return { id: field(m, "model", "id", "string") };
 }
 
 function parsePaths(raw: Obj): Config["paths"] {
@@ -166,6 +186,7 @@ export function loadConfig(path = "moonlighter.config.json", env: Env = process.
   const config: Config = {
     target: parseTarget(raw),
     limits: parseLimits(raw),
+    tirion: parseTirion(raw),
     scout: parseScout(raw),
     model: parseModel(raw),
     dryRun: field(raw, "", "dryRun", "boolean", DEFAULTS.dryRun),

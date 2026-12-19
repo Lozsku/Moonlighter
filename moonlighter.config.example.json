@@ -2,7 +2,10 @@
   "target": {
     "repoPath": "../moonlighter-demo-target",
     "githubRepo": "Lozsku/moonlighter-demo-target",
+    "workDir": "state/target",
     "baseBranch": "main",
+    "setupCommand": "python3.12 -m venv .venv && .venv/bin/pip install -q -e '.[dev]'",
+    "testCommand": ".venv/bin/pytest -q",
     "sonarProjectKey": "Lozsku_moonlighter-demo-target",
     "sonarHost": "https://sonarcloud.io"
   },
@@ -12,14 +15,16 @@
     "maxDiffLines": 60,
     "maxEffortMinutes": 30,
     "budgetUsd": 5,
-    "budgetTokens": 2000000
+    "budgetTokens": 2000000,
+    "maxTokensPerAgentCall": 20000
   },
+  "tirion": { "command": "tirion", "timeoutSeconds": 900 },
   "scout": {
     "denyRules": ["python:S1135"],
     "allowRules": [],
     "skipSecurity": true
   },
-  "model": { "provider": "gemini", "name": "gemini-2.5-flash" },
+  "model": { "id": "google:gemini-3.5-flash" },
   "dryRun": true,
   "paths": { "stateDb": "state/moonlighter.db", "logDir": "runs" },
   "heartbeatSeconds": 120

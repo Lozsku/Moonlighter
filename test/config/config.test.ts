@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadConfig, loadDotEnv } from "../../src/config.js";
 
 const minimal = {
-  target: { repoPath: "../t", githubRepo: "o/t", sonarProjectKey: "o_t" },
-  model: { provider: "gemini", name: "g" },
+  target: { repoPath: "../t", githubRepo: "o/t", sonarProjectKey: "o_t", testCommand: "pytest -q" },
+  model: { id: "google:g" },
 };
 const env = { SONAR_TOKEN: "t", SONAR_ORGANIZATION: "org" };
 
@@ -26,7 +26,10 @@ describe("loadConfig", () => {
     const c = load(minimal);
     expect(c.target.baseBranch).toBe("main");
     expect(c.target.sonarHost).toBe("https://sonarcloud.io");
-    expect(c.limits).toEqual({ maxFixesPerNight: 10, maxAttemptsPerIssue: 2, maxDiffLines: 60, maxEffortMinutes: 30, budgetUsd: 5, budgetTokens: 2000000 });
+    expect(c.limits).toEqual({ maxFixesPerNight: 10, maxAttemptsPerIssue: 2, maxDiffLines: 60, maxEffortMinutes: 30, budgetUsd: 5, budgetTokens: 2000000, maxTokensPerAgentCall: 20000 });
+    expect(c.target).toMatchObject({ workDir: "state/target", setupCommand: "", testCommand: "pytest -q" });
+    expect(c.tirion).toEqual({ command: "tirion", timeoutSeconds: 900 });
+    expect(c.model).toEqual({ id: "google:g" });
     expect(c.scout).toEqual({ denyRules: ["python:S1135"], allowRules: [], skipSecurity: true });
     expect(c.dryRun).toBe(true);
     expect(c.paths).toEqual({ stateDb: "state/moonlighter.db", logDir: "runs" });
@@ -43,6 +46,13 @@ describe("loadConfig", () => {
     expect(c.scout.allowRules).toEqual(["a:1"]);
     expect(c.paths.logDir).toBe("l");
     expect(c.githubToken).toBe("g");
+  });
+
+  it("allows an empty setupCommand and a missing repoPath", () => {
+    const { repoPath: _unused, ...target } = minimal.target;
+    const c = load({ ...minimal, target: { ...target, setupCommand: "" } });
+    expect(c.target.setupCommand).toBe("");
+    expect(c.target.repoPath).toBeUndefined();
   });
 
   it("loads the shipped example", () => {
@@ -62,9 +72,11 @@ describe("loadConfig", () => {
   it.each([
     [{ ...minimal, target: undefined }, "target"],
     [{ ...minimal, target: { ...minimal.target, repoPath: 3 } }, "target.repoPath"],
-    [{ ...minimal, target: { githubRepo: "a", sonarProjectKey: "b" } }, "target.repoPath"],
+    [{ ...minimal, target: { sonarProjectKey: "b", testCommand: "t" } }, "target.githubRepo"],
     [{ ...minimal, target: { ...minimal.target, repoPath: "" } }, "must not be empty"],
-    [{ ...minimal, model: { provider: "bogus", name: "x" } }, "model.provider"],
+    [{ ...minimal, model: { name: "x" } }, "model.id"],
+    [{ ...minimal, target: { ...minimal.target, testCommand: undefined } }, "target.testCommand"],
+    [{ ...minimal, tirion: { timeoutSeconds: 0 } }, "tirion.timeoutSeconds"],
     [{ ...minimal, model: undefined }, "model"],
     [{ ...minimal, limits: { maxDiffLines: -1 } }, "limits.maxDiffLines"],
     [{ ...minimal, limits: 5 }, "limits"],

@@ -12,6 +12,14 @@ export class HttpError extends Error {
   }
 }
 
+/** A failure that is safe to rerun later (for example Tirion exit code 75 or a timeout). */
+export class TransientError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TransientError";
+  }
+}
+
 export interface RetryOptions {
   retries: number;
   baseDelayMs: number;
@@ -24,6 +32,7 @@ export interface RetryOptions {
 const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function isTransient(err: unknown): boolean {
+  if (err instanceof TransientError) return true;
   if (err instanceof HttpError) return err.status === 429 || err.status >= 500;
   if (err instanceof TypeError) return true;
   return err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError");
