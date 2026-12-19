@@ -157,3 +157,15 @@ Result: 42 tests, about 99% line coverage on `src/`. They passed three runs in a
 
 - **The fresh run requeued the 27 jobs failed by the first run,** as designed.
 - **Bug: the explanation used the fallback text.** `loadDotEnv` fed `.env` into the config only, while Omega's `google:` route reads `process.env.GEMINI_API_KEY`. The fix copies only model-provider keys into `process.env`; Sonar and GitHub tokens stay out of it, so child processes never see them.
+
+### Phase 5 and 6: Reporter, guardrails, pull-the-plug
+
+| Task | Tirion session | Notes |
+| --- | --- | --- |
+| Reporter + provider-key fix | `sess_587c99ec4b213334` | 213 tests |
+| Guardrails, idle polling, simulation, `pull_the_plug.sh`, Makefile, usage-attribution fix | `sess_452f7f638e1c6c70` | 240 tests, `make plug` PASS (verified by Claude Code, not just Tirion's report) |
+
+- **Review catch: usage went to the wrong run.** The fixer credited tokens to `job.runId`, the run that first *queued* the job, so a fix done tonight was billed to an old scout run. The live report said "tokens: not recorded". Fix: the run claims a job when it picks it up.
+- **Verified after the fix:** a live dry run recorded 60,196 tokens (≈ $0.04). Gemini wrote the explanation ("Replace bare except clause with KeyError to avoid catching SystemExit."), and gate-after was recorded.
+- **Plan-limit handling** matches substrings in Tirion's error text, since Tirion doesn't document its wording for usage-limit errors. Unknown systemic failures still trip the circuit breaker, which now pauses (up to 6 times) instead of ending the night.
+- **Omega's role is narrower than the phase 1 diagram claimed.** It runs the model agents (`runAgent` with a spend budget) and runs Tirion as a sandboxed subagent. Per-job checkpoints are Moonlighter's own SQLite runner: Omega's workflow resume re-runs a tool step that was in flight (cookbook 39), which we need anyway. The README describes it as built.
