@@ -69,7 +69,7 @@ flowchart LR
   4. Restarts the run.
   5. Uses `jq` on the log to show the `resume` line, that finished jobs were not redone, and that no PR or branch was created twice.
 
-## 4. Verifying on the free plan (needs your decision)
+## 4. Verifying on the free plan (decided: A, scratch project)
 
 The free plan can't analyze arbitrary branches, so the Verifier has two possible routes:
 

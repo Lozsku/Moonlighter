@@ -68,3 +68,12 @@ Result: 42 tests, about 99% line coverage on `src/`. They passed three runs in a
 - **`node:sqlite` works under vitest 5 with no config,** but prints Node's ExperimentalWarning.
 - **A missing row in the coverage table.** `vitest --coverage` left `src/log` out of the text table once, though `lcov.info` had it. Not seen again.
 - **Claude plan quota.** Phase 2 used about 1.7M input tokens, mostly cached. Tirion re-sends a ~16k-token system prompt with every request, and a resumed session carries the whole conversation.
+
+### Phase 3 prep
+
+- **Decision:** the Verifier uses **A, the scratch-project scan**. Each fix is analyzed as the main branch of `<projectKey>-moonlighter-verify`. This works on the Free plan and in dry-run mode, and only verified fixes become PRs.
+- **The OpenAPI spec has examples, not schemas.** Sonar's official file (`api-docs.sonarsource.com/_bundle/content/cloud/v1/openapi.json`, 658 KB) gives response shapes only as examples. The issue fields we depend on are in `docs/SONAR_API.md`.
+- **Two surprises in the issue data:**
+  - `effort` is a string like `"2h1min"`, not a number.
+  - The old `type` field shows `RELIABILITY` in the example, a software-quality value, not `BUG` or `CODE_SMELL`. It's deprecated anyway; rank by `impacts` instead.
+- **No Java on this Mac** (`Unable to locate a Java Runtime`). The SonarScanner needs one, so it has to be solved in phase 4.
