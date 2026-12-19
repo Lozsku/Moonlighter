@@ -202,6 +202,27 @@ export function loadConfig(path = "moonlighter.config.json", env: Env = process.
   return config;
 }
 
+/** The only variables copied into process.env: model providers read them from there, not from our config. */
+export const PROVIDER_ENV_KEYS = [
+  "GEMINI_API_KEY",
+  "GOOGLE_API_KEY",
+  "OPENAI_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "OLLAMA_BASE_URL",
+  "OLLAMA_API_KEY",
+] as const;
+
+/**
+ * Copies provider settings from the merged env (shell + .env) into the real process env when not already set.
+ * SONAR_TOKEN and GITHUB_TOKEN are deliberately left out so child processes never see them.
+ */
+export function exportProviderEnv(merged: Env, target: Env = process.env): void {
+  for (const key of PROVIDER_ENV_KEYS) {
+    const value = merged[key];
+    if (value !== undefined && target[key] === undefined) target[key] = value;
+  }
+}
+
 function parseEnvLine(line: string): [string, string] | null {
   const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
   if (!match || line.trim().startsWith("#")) return null;

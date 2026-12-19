@@ -40,6 +40,11 @@ export function getRun(db: DatabaseSync, runId: string): Run | null {
   return row ? toRun(row) : null;
 }
 
+export function latestRun(db: DatabaseSync): Run | null {
+  const row = db.prepare("SELECT * FROM runs ORDER BY started_at DESC, rowid DESC LIMIT 1").get() as unknown as RunRow | undefined;
+  return row ? toRun(row) : null;
+}
+
 function requireRun(db: DatabaseSync, runId: string): Run {
   const run = getRun(db, runId);
   if (!run) throw new Error(`Run not found: ${runId}`);

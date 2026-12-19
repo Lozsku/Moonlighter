@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { CommandSubagentRunner } from "@future-agi/omega-core";
 import { fixStep } from "./agents/fixer.js";
+import { writeReport } from "./agents/reporter.js";
 import type { FixerDeps } from "./agents/fixer.js";
 import { openPrStep } from "./agents/pr.js";
 import { runScout } from "./agents/scout.js";
@@ -53,6 +54,8 @@ export interface RunDeps {
   http?: HttpOptions;
   now?: () => Date;
   stepRetryDelayMs?: number;
+  /** Where the morning report goes; defaults to MORNING_REPORT.md in the current directory. */
+  reportPath?: string;
 }
 
 type ClientLike = FixerDeps["client"] & VerifierDeps["client"];
@@ -158,10 +161,36 @@ export function requeueOnFreshRun(session: Pick<Session, "db" | "log" | "resumed
   return count;
 }
 
+function clientFor(config: Config, deps: RunDeps): SonarClient {
+  return deps.client ?? new SonarClient({ host: config.target.sonarHost, token: config.sonarToken, organization: config.sonarOrganization });
+}
+
+/** Writes the morning report. A failure is logged, never thrown, so it cannot break the end of the run. */
+export async function reportQuietly(config: Config, session: Session, stopReason: string | null, deps: RunDeps = {}): Promise<void> {
+  try {
+    await writeReport({
+      db: session.db,
+      runId: session.run.id,
+      logPath: `${config.paths.logDir}/${session.run.id}.jsonl`,
+      outPath: deps.reportPath ?? "MORNING_REPORT.md",
+      cfg: config,
+      client: clientFor(config, deps),
+      ending: { stopReason },
+      ...(deps.providers ? { providers: deps.providers } : {}),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    try {
+      session.log.write({ agent: "reporter", jobId: null, step: "write_report", outcome: "error", durationMs: null, detail: { message } });
+    } catch {
+      // Nothing more can be done; the run still ends normally.
+    }
+  }
+}
+
 async function work(config: Config, session: Session, flags: RunFlags, deps: RunDeps, stop: () => boolean): Promise<string | null> {
   const now = deps.now ?? (() => new Date());
-  const client =
-    deps.client ?? new SonarClient({ host: config.target.sonarHost, token: config.sonarToken, organization: config.sonarOrganization });
+  const client = clientFor(config, deps);
   requeueOnFreshRun(session);
   await runScout({ client, db: session.db, runId: session.run.id, log: session.log, config });
   const handlers = withStepRetry(
@@ -196,10 +225,13 @@ export async function runCommand(baseConfig: Config, flags: RunFlags = {}, deps:
   });
   try {
     const reason = await work(config, session, flags, deps, stopFlag.isStopped);
+    await reportQuietly(config, session, reason, deps);
     endSession(session, reason ? "stopped" : "finished", reason);
     return summarize(session.db, session.run.id, reason);
   } catch (err) {
-    endSession(session, "stopped", err instanceof Error ? err.message : String(err));
+    const message = err instanceof Error ? err.message : String(err);
+    await reportQuietly(config, session, message, deps);
+    endSession(session, "stopped", message);
     throw err;
   } finally {
     stopHeartbeat();

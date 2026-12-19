@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadConfig, loadDotEnv } from "../../src/config.js";
+import { exportProviderEnv, loadConfig, loadDotEnv } from "../../src/config.js";
 
 const minimal = {
   target: { repoPath: "../t", githubRepo: "o/t", sonarProjectKey: "o_t", testCommand: "pytest -q" },
@@ -106,5 +106,38 @@ describe("loadDotEnv", () => {
     const out = loadDotEnv(join(dir, "none"), src);
     expect(out).toEqual(src);
     expect(out).not.toBe(src);
+  });
+});
+
+describe("exportProviderEnv", () => {
+  const merged = {
+    GEMINI_API_KEY: "g",
+    GOOGLE_API_KEY: "go",
+    OPENAI_API_KEY: "o",
+    ANTHROPIC_API_KEY: "a",
+    OLLAMA_BASE_URL: "http://localhost:11434",
+    OLLAMA_API_KEY: "ol",
+    SONAR_TOKEN: "secret-sonar",
+    GITHUB_TOKEN: "secret-gh",
+    OTHER: "x",
+  };
+
+  it("copies only model-provider variables", () => {
+    const target: Record<string, string | undefined> = {};
+    exportProviderEnv(merged, target);
+    expect(target).toEqual({
+      GEMINI_API_KEY: "g",
+      GOOGLE_API_KEY: "go",
+      OPENAI_API_KEY: "o",
+      ANTHROPIC_API_KEY: "a",
+      OLLAMA_BASE_URL: "http://localhost:11434",
+      OLLAMA_API_KEY: "ol",
+    });
+  });
+
+  it("never overrides what is already set, and skips missing keys", () => {
+    const target: Record<string, string | undefined> = { GEMINI_API_KEY: "shell" };
+    exportProviderEnv({ GEMINI_API_KEY: "file", OPENAI_API_KEY: undefined }, target);
+    expect(target).toEqual({ GEMINI_API_KEY: "shell" });
   });
 });
