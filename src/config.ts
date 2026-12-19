@@ -11,7 +11,7 @@ export interface Config {
     sonarProjectKey: string;
     sonarHost: string;
   };
-  tirion: { command: string; timeoutSeconds: number };
+  tirion: { command: string; timeoutSeconds: number; limitPatterns: string[] };
   limits: {
     maxFixesPerNight: number;
     maxAttemptsPerIssue: number;
@@ -21,6 +21,9 @@ export interface Config {
     budgetTokens: number;
     maxTokensPerAgentCall: number;
     maxConsecutiveFailures: number;
+    maxCooldowns: number;
+    cooldownMinutes: number;
+    idlePollMinutes: number;
   };
   scout: { denyRules: string[]; allowRules: string[]; skipSecurity: boolean };
   model: { id: string };
@@ -35,9 +38,23 @@ export interface Config {
 type Env = Record<string, string | undefined>;
 type Obj = Record<string, unknown>;
 
+export const DEFAULT_LIMIT_PATTERNS: string[] = [
+  "usage limit",
+  "rate limit",
+  "limit reached",
+  "quota",
+  "too many requests",
+  "plan limit",
+  "resets at",
+];
+
 const DEFAULTS = {
   target: { baseBranch: "main", sonarHost: "https://sonarcloud.io", workDir: "state/target", setupCommand: "" },
-  tirion: { command: "tirion", timeoutSeconds: 900 },
+  tirion: {
+    command: "tirion",
+    timeoutSeconds: 900,
+    limitPatterns: DEFAULT_LIMIT_PATTERNS,
+  },
   limits: {
     maxFixesPerNight: 10,
     maxAttemptsPerIssue: 2,
@@ -47,6 +64,9 @@ const DEFAULTS = {
     budgetTokens: 2000000,
     maxTokensPerAgentCall: 20000,
     maxConsecutiveFailures: 3,
+    maxCooldowns: 6,
+    cooldownMinutes: 30,
+    idlePollMinutes: 20,
   },
   scout: { denyRules: ["python:S1135"], allowRules: [] as string[], skipSecurity: true },
   dryRun: true,
@@ -132,6 +152,9 @@ function parseLimits(raw: Obj): Config["limits"] {
     budgetTokens: positive(l, "limits", "budgetTokens", d.budgetTokens),
     maxTokensPerAgentCall: positive(l, "limits", "maxTokensPerAgentCall", d.maxTokensPerAgentCall),
     maxConsecutiveFailures: positive(l, "limits", "maxConsecutiveFailures", d.maxConsecutiveFailures),
+    maxCooldowns: positive(l, "limits", "maxCooldowns", d.maxCooldowns),
+    cooldownMinutes: positive(l, "limits", "cooldownMinutes", d.cooldownMinutes),
+    idlePollMinutes: positive(l, "limits", "idlePollMinutes", d.idlePollMinutes),
   };
 }
 
@@ -140,6 +163,7 @@ function parseTirion(raw: Obj): Config["tirion"] {
   return {
     command: field(t, "tirion", "command", "string", DEFAULTS.tirion.command),
     timeoutSeconds: positive(t, "tirion", "timeoutSeconds", DEFAULTS.tirion.timeoutSeconds),
+    limitPatterns: stringList(t, "tirion", "limitPatterns", DEFAULTS.tirion.limitPatterns),
   };
 }
 
@@ -200,6 +224,23 @@ export function loadConfig(path = "moonlighter.config.json", env: Env = process.
   };
   if (env.GITHUB_TOKEN) config.githubToken = env.GITHUB_TOKEN;
   return config;
+}
+
+/** A complete config for `run --simulate`: no file, no secrets, its own state db and log directory. */
+export function simulationConfig(): Config {
+  const none: Obj = {};
+  return {
+    target: { workDir: "state/simulate-target", githubRepo: "simulation/none", baseBranch: "main", setupCommand: "", testCommand: "true", sonarProjectKey: "simulation", sonarHost: "https://simulation.invalid" },
+    limits: parseLimits(none),
+    tirion: parseTirion(none),
+    scout: parseScout(none),
+    model: { id: "simulation" },
+    dryRun: true,
+    paths: { stateDb: "state/simulate.db", logDir: "runs/simulate" },
+    heartbeatSeconds: 5,
+    sonarToken: "",
+    sonarOrganization: "",
+  };
 }
 
 /** The only variables copied into process.env: model providers read them from there, not from our config. */

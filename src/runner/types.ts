@@ -8,6 +8,8 @@ export type StepOutcome =
   | { kind: "finish"; status: "needs_human" | "skipped" | "failed"; reason: string };
 
 export interface StepContext {
+  /** The run doing the work now. It can differ from job.runId, which is the run that first queued the job. */
+  runId: string;
   job: Job;
   attempt: number;
   lastReason: string | null;
@@ -16,7 +18,23 @@ export interface StepContext {
 
 export type StepHandlers = Record<JobStep, (ctx: StepContext) => Promise<StepOutcome>>;
 
+export interface PauseRequest {
+  reason: string;
+  resumeAt: Date | undefined;
+}
+
+export interface QueueResult {
+  processed: number;
+  /** Jobs that ended "done" in this call. */
+  done: number;
+  stopReason: string | null;
+  /** Set when the queue stopped for a reason a cool-down may cure. */
+  pause?: PauseRequest;
+}
+
 export interface RunnerOptions {
+  /** The run doing the work: it claims every job it picks up. */
+  runId?: string;
   maxAttemptsPerIssue: number;
   maxJobs?: number;
   /** Stop the queue after this many jobs in a row end "failed". Default: no limit. */

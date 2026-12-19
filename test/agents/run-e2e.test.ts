@@ -65,7 +65,7 @@ describe("moonlighter run, end to end in dry-run", () => {
       }),
     );
     const out = await runQueue(ctx.db, log, handlers, { maxAttemptsPerIssue: 2, maxJobs: 5 });
-    expect(out).toEqual({ processed: 1, stopReason: null });
+    expect(out).toMatchObject({ processed: 1, stopReason: null });
     const done = getJob(ctx.db, job.id)!;
     expect(done.status).toBe("done");
     expect(Object.keys(done.results)).toEqual(["fix", "test", "scan", "decide", "open_pr"]);

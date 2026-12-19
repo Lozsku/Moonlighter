@@ -3,6 +3,7 @@ import { readRunLog } from "../../src/log/runlog.js";
 import { runJob, runQueue } from "../../src/runner/job-runner.js";
 import { bootSession, endSession } from "../../src/runner/session.js";
 import { enqueue, getJob, listJobs } from "../../src/state/queue.js";
+import { addUsage, getRun } from "../../src/state/runs.js";
 import { JOB_STEPS } from "../../src/state/types.js";
 import { newJob, useTempDb } from "../state/helpers.js";
 import { advance, makeHandlers } from "./helpers.js";
@@ -71,7 +72,7 @@ describe("runJob", () => {
       fix: (c) => (c.job.issueKey === "bad" ? Promise.reject(new Error("boom")) : advance()),
     });
     const res = await runQueue(s.db, s.log, handlers, opts);
-    expect(res).toEqual({ processed: 2, stopReason: null });
+    expect(res).toMatchObject({ processed: 2, stopReason: null });
     const byKey = Object.fromEntries(listJobs(s.db).map((j) => [j.issueKey, j]));
     expect(byKey.bad?.status).toBe("failed");
     expect(byKey.bad?.lastReason).toBe("boom");
@@ -116,7 +117,7 @@ describe("runQueue stopping", () => {
       ...opts,
       shouldStop: () => (finished >= 1 ? "budget exhausted" : null),
     });
-    expect(res).toEqual({ processed: 1, stopReason: "budget exhausted" });
+    expect(res).toMatchObject({ processed: 1, stopReason: "budget exhausted" });
     expect(getJob(s.db, 2)?.status).toBe("queued");
     const stopped = readRunLog(s.logFile).find((e) => e.outcome === "stopped");
     expect(stopped?.detail).toEqual({ reason: "budget exhausted" });
@@ -150,7 +151,7 @@ describe("circuit breaker", () => {
     for (let i = 0; i < 4; i++) enqueue(s.db, s.run.id, newJob(`j${i}`, 10 - i));
     const handlers = makeHandlers({ fix: (c) => (c.job.issueKey === "j2" ? advance() : Promise.reject(new Error("x"))) });
     const res = await runQueue(s.db, s.log, handlers, { ...opts, maxConsecutiveFailures: 3 });
-    expect(res).toEqual({ processed: 4, stopReason: null });
+    expect(res).toMatchObject({ processed: 4, stopReason: null });
   });
 });
 
@@ -176,5 +177,28 @@ describe("bootSession", () => {
     const third = boot();
     expect(third.resumed).toBe(false);
     third.db.close();
+  });
+});
+
+describe("run ownership", () => {
+  it("a job queued by run A and worked by run B ends with run_id B and credits B's usage", async () => {
+    const a = setup();
+    const job = enqueue(a.db, a.run.id, newJob("a"));
+    endSession(a, "finished", null);
+    const b = setup();
+    expect(b.run.id).not.toBe(a.run.id);
+    const seen: string[] = [];
+    const handlers = makeHandlers({
+      fix: (c) => {
+        seen.push(c.runId);
+        addUsage(b.db, c.runId, 10, 0.5);
+        return advance("fixed");
+      },
+    });
+    await runQueue(b.db, b.log, handlers, { ...opts, runId: b.run.id });
+    expect(seen).toEqual([b.run.id]);
+    expect(getJob(b.db, job.id)?.runId).toBe(b.run.id);
+    expect(getRun(b.db, b.run.id)?.tokens).toBe(10);
+    expect(getRun(b.db, a.run.id)?.tokens).toBe(0);
   });
 });

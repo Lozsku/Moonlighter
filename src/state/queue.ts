@@ -242,6 +242,11 @@ export function requeueFailed(db: DatabaseSync, now: Clock = defaultNow): number
   return Number(res.changes);
 }
 
+/** The run that picks a job up becomes its owner, so usage and the report credit the run doing the work. */
+export function claimJob(db: DatabaseSync, jobId: number, runId: string): void {
+  db.prepare("UPDATE jobs SET run_id = ? WHERE id = ?").run(runId, jobId);
+}
+
 export function setJobFields(
   db: DatabaseSync,
   jobId: number,

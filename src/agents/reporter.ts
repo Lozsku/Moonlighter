@@ -42,10 +42,14 @@ export interface ReportRun {
   gateAfter: string | null;
   tokens: number;
   costUsd: number;
+  pauses: number;
+  pausedMs: number;
 }
 
 export interface ReportData {
   run: ReportRun;
+  /** The run used the simulation handlers (marked in the log), not real work. */
+  simulated: boolean;
   /** Issues the scout found, from the log; null if the scan never finished. */
   found: number | null;
   heartbeats: number;
@@ -132,6 +136,8 @@ function runInfo(run: Run, opts: CollectOptions, now: () => Date): ReportRun {
     gateAfter: run.gateAfter,
     tokens: run.tokens,
     costUsd: run.costUsd,
+    pauses: run.pauses,
+    pausedMs: run.pausedMs,
   };
 }
 
@@ -220,6 +226,7 @@ export function collectReport(db: DatabaseSync, runId: string, logPath: string, 
   const all = listJobs(db);
   return {
     run,
+    simulated: entries.some((e) => e.step === "run" && e.detail?.simulated === true),
     found: foundIssues(entries),
     ...logStats(entries),
     ...groupJobs(touchedBy(all, run), all),
@@ -265,7 +272,8 @@ function headline(data: ReportData): string {
   const dry = n > 0 && data.fixed.every((j) => j.dryRun) ? " (dry run: no PRs opened)" : "";
   const lead = n === 0 ? `Nothing fixed this time${found === null ? "" : ` (0 of ${plural(found, "issue")})`}.` : `Fixed ${fixedOf(n, found)} while you slept${dry}.`;
   const need = needsYou(data);
-  return need === 0 ? lead : `${lead} ${need} ${need === 1 ? "needs" : "need"} you.`;
+  const text = need === 0 ? lead : `${lead} ${need} ${need === 1 ? "needs" : "need"} you.`;
+  return data.simulated ? `${text} (simulation)` : text;
 }
 
 function glanceRows(data: ReportData): string[][] {
@@ -339,10 +347,16 @@ function restartText(data: ReportData): string[] {
   return [`Survived ${plural(data.run.restarts, "restart")}${times.length ? ` (resumed at ${times.join(", ")})` : ""}.`];
 }
 
+function pauseText(data: ReportData): string[] {
+  const { pauses, pausedMs } = data.run;
+  if (pauses === 0) return [];
+  return [`Paused ${plural(pauses, "time")} (${Math.round(pausedMs / 60000)} min) for plan limits or failures.`];
+}
+
 function nightLines(data: ReportData): string[] {
   const gap = data.longestGapMs === null ? [] : [`Longest silent gap: ${formatDuration(data.longestGapMs)}.`];
   const beats = data.lastEntryAt === null ? [] : [`${plural(data.heartbeats, "heartbeat")} logged.`];
-  return [stopText(data), ...beats, ...gap, ...restartText(data)].map((t) => `- ${t}`);
+  return [stopText(data), ...beats, ...gap, ...restartText(data), ...pauseText(data)].map((t) => `- ${t}`);
 }
 
 function footer(data: ReportData): string[] {
@@ -430,6 +444,8 @@ export interface WriteReportOptions {
   client?: Pick<SonarClient, "qualityGateStatus">;
   providers?: AskModelOptions["providers"];
   ending?: CollectOptions["ending"];
+  /** Leave out the model-written sentence (simulation never calls a model). */
+  skipSummary?: boolean;
 }
 
 export function sonarProjectUrl(target: Pick<Config["target"], "sonarHost" | "sonarProjectKey">): string {
@@ -465,7 +481,7 @@ export async function writeReport(opts: WriteReportOptions): Promise<string> {
     sonarUrl: sonarProjectUrl(opts.cfg.target),
     ...(opts.ending ? { ending: opts.ending } : {}),
   });
-  writeAtomically(opts.outPath, renderReport(data, await summarize(data, opts.cfg, opts.providers)));
+  writeAtomically(opts.outPath, renderReport(data, opts.skipSummary ? null : await summarize(data, opts.cfg, opts.providers)));
   log.write({ agent: "reporter", jobId: null, step: "write_report", outcome: "ok", durationMs: null, detail: { path: opts.outPath } });
   return opts.outPath;
 }

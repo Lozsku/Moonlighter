@@ -2,7 +2,9 @@ import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { CommandSubagentRunner, LocalSandbox, createShellSubagentProfile } from "@future-agi/omega-core";
 import type { Config } from "../config.js";
+import { DEFAULT_LIMIT_PATTERNS } from "../config.js";
 import { TransientError } from "../guardrails/retry.js";
+import { PlanLimitError, matchesLimit, parseResetTime } from "../runner/cooldown.js";
 import { assertSafeBranch, branchName, commitAll, diffStat, diffText, ensureClone, prepareBranch } from "../git/repo.js";
 import { ModelUnavailableError, askModel } from "../model/agent.js";
 import type { AskModelOptions } from "../model/agent.js";
@@ -162,8 +164,16 @@ async function explain(deps: FixerDeps, job: Job, rule: SonarRule, diff: string)
   }
 }
 
-async function noChange(deps: FixerDeps, job: Job, tirion: TirionResult): Promise<StepOutcome> {
-  addUsage(deps.db, job.runId, tirion.tokens, tirion.estimatedUsd);
+/** Tirion failed with one of the known plan-limit messages: stop and let the run cool down. */
+function throwIfPlanLimit(deps: FixerDeps, runId: string, tirion: TirionResult): void {
+  const text = tirion.error ?? "";
+  if (tirion.ok || !matchesLimit(text, deps.cfg.tirion.limitPatterns ?? DEFAULT_LIMIT_PATTERNS)) return;
+  addUsage(deps.db, runId, tirion.tokens, tirion.estimatedUsd);
+  throw new PlanLimitError(clip(text.trim(), 300), parseResetTime(text, new Date()));
+}
+
+async function noChange(deps: FixerDeps, runId: string, tirion: TirionResult): Promise<StepOutcome> {
+  addUsage(deps.db, runId, tirion.tokens, tirion.estimatedUsd);
   if (!tirion.ok) throw new Error(`Tirion failed: ${clip((tirion.error ?? "unknown error").trim(), 300)}`);
   const why = clip((tirion.error ?? tirion.finalText).trim() || "no explanation given", 200);
   return { kind: "finish", status: "needs_human", reason: `Tirion made no change: ${why}` };
@@ -171,7 +181,7 @@ async function noChange(deps: FixerDeps, job: Job, tirion: TirionResult): Promis
 
 export function fixStep(deps: FixerDeps): (ctx: StepContext) => Promise<StepOutcome> {
   const { target } = deps.cfg;
-  return async ({ job, lastReason }) => {
+  return async ({ job, lastReason, runId }) => {
     const branch = branchName(job);
     assertSafeBranch(branch, target.baseBranch);
     await ensureClone(deps.cfg, deps.cloneUrl ? { cloneUrl: deps.cloneUrl } : {});
@@ -184,13 +194,14 @@ export function fixStep(deps: FixerDeps): (ctx: StepContext) => Promise<StepOutc
       ...(deps.runner ? { runner: deps.runner } : {}),
       ...(deps.tirionEnv ? { env: deps.tirionEnv } : {}),
     });
+    throwIfPlanLimit(deps, runId, tirion);
     const base = `origin/${target.baseBranch}`;
     const stat = await diffStat(target.workDir, base);
-    if (stat.linesChanged === 0) return noChange(deps, job, tirion);
+    if (stat.linesChanged === 0) return noChange(deps, runId, tirion);
     const commit = await commitAll(target.workDir, `moonlighter: fix ${job.rule} in ${job.file}`);
     const note = await explain(deps, job, rule, await diffText(target.workDir, base, MAX_DIFF_CHARS));
     setJobFields(deps.db, job.id, { branch, explanation: note.text });
-    addUsage(deps.db, job.runId, tirion.tokens + note.tokens, tirion.estimatedUsd);
+    addUsage(deps.db, runId, tirion.tokens + note.tokens, tirion.estimatedUsd);
     return {
       kind: "advance",
       result: {

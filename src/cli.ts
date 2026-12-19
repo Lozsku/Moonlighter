@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { reportCommand } from "./cli-report.js";
-import { runCommand, runFlags } from "./cli-run.js";
+import { runCommand, runFlags, simulateCommand } from "./cli-run.js";
 import { scoutCommand } from "./cli-scout.js";
 import { exportProviderEnv, loadConfig, loadDotEnv } from "./config.js";
 import type { Config } from "./config.js";
@@ -11,6 +11,7 @@ Commands:
   scout    fetch SonarQube issues, rank them and fill the job queue
   run      scout, then fix, verify and open PRs for the queue
            [--max-fixes N] [--dry-run | --no-dry-run] [--until HH:MM]
+           [--simulate [--step-ms N]]  fake steps, own state (state/simulate.db), no credentials
   report   rewrite MORNING_REPORT.md from saved state
            [--run <id>] [--refresh-gate]
 `;
@@ -25,6 +26,8 @@ export async function main(argv: string[], env: Record<string, string | undefine
       "dry-run": { type: "boolean" },
       "no-dry-run": { type: "boolean" },
       until: { type: "string" },
+      simulate: { type: "boolean" },
+      "step-ms": { type: "string" },
       run: { type: "string" },
       "refresh-gate": { type: "boolean" },
     },
@@ -33,6 +36,10 @@ export async function main(argv: string[], env: Record<string, string | undefine
   if (command !== "scout" && command !== "run" && command !== "report") {
     process.stderr.write(USAGE);
     return 2;
+  }
+  if (command === "run" && values.simulate === true) {
+    console.log(await simulateCommand(runFlags(values as Parameters<typeof runFlags>[0])));
+    return 0;
   }
   const merged = loadDotEnv(".env", env);
   exportProviderEnv(merged, env);

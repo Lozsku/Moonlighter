@@ -40,6 +40,8 @@ const MIGRATIONS: readonly string[] = [
     updated_at TEXT NOT NULL
   );
   CREATE INDEX idx_jobs_status_rank ON jobs(status, rank);`,
+  `ALTER TABLE runs ADD COLUMN pauses INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE runs ADD COLUMN paused_ms INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export function withTransaction<T>(db: DatabaseSync, fn: () => T): T {

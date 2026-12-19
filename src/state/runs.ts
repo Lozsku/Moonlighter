@@ -17,6 +17,8 @@ interface RunRow {
   tokens: number;
   cost_usd: number;
   heartbeat_at: string | null;
+  pauses: number;
+  paused_ms: number;
 }
 
 function toRun(row: RunRow): Run {
@@ -32,6 +34,8 @@ function toRun(row: RunRow): Run {
     tokens: row.tokens,
     costUsd: row.cost_usd,
     heartbeatAt: row.heartbeat_at,
+    pauses: row.pauses,
+    pausedMs: row.paused_ms,
   };
 }
 
@@ -102,6 +106,11 @@ export function recordHeartbeat(db: DatabaseSync, runId: string, now: Clock = de
 
 export function addUsage(db: DatabaseSync, runId: string, tokens: number, costUsd: number): void {
   db.prepare("UPDATE runs SET tokens = tokens + ?, cost_usd = cost_usd + ? WHERE id = ?").run(tokens, costUsd, runId);
+}
+
+/** Counts one cool-down and the time it took. */
+export function recordPause(db: DatabaseSync, runId: string, pausedMs: number): void {
+  db.prepare("UPDATE runs SET pauses = pauses + 1, paused_ms = paused_ms + ? WHERE id = ?").run(Math.max(0, Math.round(pausedMs)), runId);
 }
 
 export function setGate(db: DatabaseSync, runId: string, which: "before" | "after", status: string): void {

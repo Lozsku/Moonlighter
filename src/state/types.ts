@@ -24,6 +24,8 @@ export interface Run {
   tokens: number;
   costUsd: number;
   heartbeatAt: string | null;
+  pauses: number;
+  pausedMs: number;
 }
 
 export interface NewJob {

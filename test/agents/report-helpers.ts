@@ -14,8 +14,8 @@ export const at = (iso: string) => () => new Date(iso);
 export function reportConfig(over: Partial<Config> = {}): Config {
   return {
     target: { workDir: "x", githubRepo: "own/repo", baseBranch: "main", setupCommand: "", testCommand: "true", sonarProjectKey: "Proj", sonarHost: "https://sonarcloud.io" },
-    tirion: { command: "tirion", timeoutSeconds: 30 },
-    limits: { maxFixesPerNight: 5, maxAttemptsPerIssue: 2, maxDiffLines: 60, maxEffortMinutes: 30, budgetUsd: 5, budgetTokens: 1_000_000, maxTokensPerAgentCall: 5000, maxConsecutiveFailures: 1 },
+    tirion: { command: "tirion", timeoutSeconds: 30, limitPatterns: [] },
+    limits: { maxFixesPerNight: 5, maxAttemptsPerIssue: 2, maxDiffLines: 60, maxEffortMinutes: 30, budgetUsd: 5, budgetTokens: 1_000_000, maxTokensPerAgentCall: 5000, maxConsecutiveFailures: 1, maxCooldowns: 0, cooldownMinutes: 1, idlePollMinutes: 1 },
     scout: { denyRules: [], allowRules: [], skipSecurity: true },
     model: { id: "bogus:none" },
     dryRun: true,

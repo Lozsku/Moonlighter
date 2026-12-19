@@ -1,8 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { RunLog } from "../log/runlog.js";
-import { beginStep, completeStep, finishJob, getJob, nextJob, sendBackToFix } from "../state/queue.js";
+import { beginStep, claimJob, completeStep, finishJob, getJob, nextJob, sendBackToFix } from "../state/queue.js";
 import type { Job, JobStep } from "../state/types.js";
-import type { RunnerOptions, StepHandlers, StepOutcome } from "./types.js";
+import { PlanLimitError, isPauseError } from "./cooldown.js";
+import type { PauseRequest, QueueResult, RunnerOptions, StepHandlers, StepOutcome } from "./types.js";
 
 const AGENT_FOR_STEP: Record<JobStep, string> = {
   fix: "fixer",
@@ -67,7 +68,7 @@ async function runStep(
 ): Promise<Job> {
   const step = job.step as JobStep;
   const begun = beginStep(db, job.id, step);
-  const ctx = { job: begun, attempt: begun.attempts, lastReason: begun.lastReason, log };
+  const ctx = { runId: opts.runId ?? begun.runId, job: begun, attempt: begun.attempts, lastReason: begun.lastReason, log };
   const outcome = await log.time({ agent: AGENT_FOR_STEP[step], jobId: job.id, step }, () => handlers[step](ctx));
   return applyOutcome(db, log, begun, step, outcome, opts);
 }
@@ -86,6 +87,8 @@ export async function runJob(
     while (isActive(job)) job = await runStep(db, log, job, handlers, opts);
     return job;
   } catch (err) {
+    // A pause is not a failure: the job stays at its step and is run again after the wait, like after a crash.
+    if (isPauseError(err)) throw err;
     return finishJob(db, jobId, "failed", err instanceof Error ? err.message : String(err));
   }
 }
@@ -95,31 +98,46 @@ function stopReason(opts: RunnerOptions, doneCount: number): string | null {
   return opts.shouldStop?.() ?? null;
 }
 
-export async function runQueue(
-  db: DatabaseSync,
-  log: RunLog,
-  handlers: StepHandlers,
-  opts: RunnerOptions,
-): Promise<{ processed: number; stopReason: string | null }> {
+function stopped(log: RunLog, result: QueueResult, pause?: PauseRequest): QueueResult {
+  logEvent(log, null, "queue", "stopped", { reason: result.stopReason });
+  return pause ? { ...result, pause } : result;
+}
+
+function breakerReason(failedInARow: number, final: Job): string {
+  const last = (final.lastReason ?? "unknown error").slice(0, 200);
+  return `circuit breaker: ${failedInARow} jobs failed in a row; last error: ${last}`;
+}
+
+/** Runs one job. A plan limit ends the call early (the job is untouched); anything else is the job's own result. */
+async function runClaimed(db: DatabaseSync, log: RunLog, id: number, handlers: StepHandlers, opts: RunnerOptions): Promise<Job | PlanLimitError> {
+  if (opts.runId) claimJob(db, id, opts.runId);
+  try {
+    return await runJob(db, log, id, handlers, opts);
+  } catch (err) {
+    if (err instanceof PlanLimitError) return err;
+    throw err;
+  }
+}
+
+export async function runQueue(db: DatabaseSync, log: RunLog, handlers: StepHandlers, opts: RunnerOptions): Promise<QueueResult> {
   let processed = 0;
-  let doneCount = 0;
+  let done = 0;
   let failedInARow = 0;
   for (let job = nextJob(db); job; job = nextJob(db)) {
-    const reason = stopReason(opts, doneCount);
-    if (reason) {
-      logEvent(log, null, "queue", "stopped", { reason });
-      return { processed, stopReason: reason };
+    const reason = stopReason(opts, done);
+    if (reason) return stopped(log, { processed, done, stopReason: reason });
+    const final = await runClaimed(db, log, job.id, handlers, opts);
+    if (final instanceof PlanLimitError) {
+      const pause = { reason: `plan limit: ${final.message.slice(0, 200)}`, resumeAt: final.resumeAt };
+      return stopped(log, { processed, done, stopReason: "plan limit" }, pause);
     }
-    const final = await runJob(db, log, job.id, handlers, opts);
     processed++;
-    if (final.status === "done") doneCount++;
+    if (final.status === "done") done++;
     failedInARow = final.status === "failed" ? failedInARow + 1 : 0;
     if (opts.maxConsecutiveFailures !== undefined && failedInARow >= opts.maxConsecutiveFailures) {
-      const last = (final.lastReason ?? "unknown error").slice(0, 200);
-      const reason = `circuit breaker: ${failedInARow} jobs failed in a row; last error: ${last}`;
-      logEvent(log, null, "queue", "stopped", { reason });
-      return { processed, stopReason: reason };
+      const stopReason = breakerReason(failedInARow, final);
+      return stopped(log, { processed, done, stopReason }, { reason: stopReason, resumeAt: undefined });
     }
   }
-  return { processed, stopReason: null };
+  return { processed, done, stopReason: null };
 }

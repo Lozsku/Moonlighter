@@ -11,13 +11,13 @@ export interface Session {
   resumed: boolean;
 }
 
-export function bootSession(opts: { dbPath: string; logDir: string; now?: () => Date }): Session {
+export function bootSession(opts: { dbPath: string; logDir: string; now?: () => Date; startDetail?: Record<string, unknown> }): Session {
   const db = openDb(opts.dbPath);
   const { run, resumed } = startOrResumeRun(db, opts.now);
   const log = new RunLog(`${opts.logDir}/${run.id}.jsonl`, run.id, opts.now);
   const entry = { agent: "runner", jobId: null, step: "run", durationMs: null };
-  if (resumed) log.write({ ...entry, outcome: "resumed", detail: { restarts: run.restarts } });
-  else log.write({ ...entry, outcome: "started" });
+  if (resumed) log.write({ ...entry, outcome: "resumed", detail: { restarts: run.restarts, ...opts.startDetail } });
+  else log.write({ ...entry, outcome: "started", ...(opts.startDetail ? { detail: opts.startDetail } : {}) });
   return { db, run, log, resumed };
 }
 

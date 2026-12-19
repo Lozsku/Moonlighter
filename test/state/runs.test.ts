@@ -18,7 +18,7 @@ describe("migrations", () => {
     ctx.db.close();
     const db = openDb(ctx.path);
     const v = db.prepare("SELECT version FROM schema_version").all();
-    expect(v).toEqual([{ version: 1 }]);
+    expect(v).toEqual([{ version: 1 }, { version: 2 }]);
     expect(getRun(db, run.id)?.id).toBe(run.id);
     db.close();
   });

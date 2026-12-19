@@ -15,3 +15,19 @@ it("creates missing parent directories for the database path", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it("migration 2 adds the pause columns once and survives a reopen", () => {
+  const root = mkdtempSync(join(tmpdir(), "moonlighter-db-"));
+  try {
+    const path = join(root, "m.db");
+    openDb(path).close();
+    const db = openDb(path);
+    const versions = db.prepare("SELECT version FROM schema_version ORDER BY version").all();
+    expect(versions).toEqual([{ version: 1 }, { version: 2 }]);
+    const columns = (db.prepare("PRAGMA table_info(runs)").all() as { name: string }[]).map((c) => c.name);
+    expect(columns).toEqual(expect.arrayContaining(["pauses", "paused_ms"]));
+    db.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

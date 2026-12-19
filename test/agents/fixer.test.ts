@@ -5,6 +5,7 @@ import { scriptedModel } from "@future-agi/omega-core/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildFixTask, fixStep, parseTirionOutput, runTirion } from "../../src/agents/fixer.js";
 import { TransientError } from "../../src/guardrails/retry.js";
+import { PlanLimitError } from "../../src/runner/cooldown.js";
 import { branchName } from "../../src/git/repo.js";
 import { enqueue, getJob } from "../../src/state/queue.js";
 import { getRun, startOrResumeRun } from "../../src/state/runs.js";
@@ -14,7 +15,7 @@ import type { StepContext } from "../../src/runner/types.js";
 
 const FAKE = resolve("test/fixtures/fake-tirion.mjs");
 const rule = { key: "python:S1128", name: "Unused imports", description: "Remove unused imports." };
-const tirionCfg = { command: FAKE, timeoutSeconds: 30 };
+const tirionCfg = { command: FAKE, timeoutSeconds: 30, limitPatterns: ["usage limit", "resets at"] };
 
 describe("buildFixTask", () => {
   const job = { rule: "python:S1128", file: "a.py", line: 1, message: "Remove this unused import" } as never;
@@ -84,7 +85,7 @@ describe("runTirion (fake tirion)", () => {
   it("returns ok:false on a failed outcome and when no JSON is printed", async () => {
     const res = await runTirion({ task: "t", workDir: dir, cfg: { tirion: tirionCfg }, env: { FAKE_MODE: "fail" } });
     expect(res).toMatchObject({ ok: false, error: "provider exploded", exitCode: 1 });
-    const bad = await runTirion({ task: "t", workDir: dir, cfg: { tirion: { command: "true", timeoutSeconds: 5 } } });
+    const bad = await runTirion({ task: "t", workDir: dir, cfg: { tirion: { command: "true", timeoutSeconds: 5, limitPatterns: [] } } });
     expect(bad.ok).toBe(false);
     expect(bad.error).toContain("no result JSON");
   });
@@ -110,8 +111,8 @@ describe("fixStep", () => {
       providers: [model],
       tirionEnv: { FAKE_MODE: mode },
     });
-    const stepCtx = (): StepContext => ({ job, attempt: 0, lastReason: null, log: undefined as never });
-    return { job, run, step: () => step(stepCtx()) };
+    const stepCtx = (over: Partial<StepContext>): StepContext => ({ runId: run.id, job, attempt: 0, lastReason: null, log: undefined as never, ...over });
+    return { job, run, step: (over: Partial<StepContext> = {}) => step(stepCtx(over)) };
   };
 
   it("advances with a commit, saves the explanation and adds usage; rerun is safe", async () => {
@@ -139,6 +140,22 @@ describe("fixStep", () => {
     const t = setup(["unused"], "fail");
     await expect(t.step()).rejects.toThrow("Tirion failed: provider exploded");
     expect(getRun(ctx.db, t.run.id)?.tokens).toBe(150);
+  });
+
+  it("throws PlanLimitError, with the reset time, on a known limit message and leaves the job alone", async () => {
+    const t = setup(["unused"], "limit");
+    const err = await t.step().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PlanLimitError);
+    expect((err as PlanLimitError).resumeAt?.getMinutes()).toBe(40);
+    expect(getJob(ctx.db, t.job.id)?.status).toBe("queued");
+  });
+
+  it("credits usage to the run doing the work, not the run that queued the job", async () => {
+    const t = setup(["Removed the unused os import."]);
+    ctx.db.prepare("INSERT INTO runs (id, started_at, status) VALUES ('run-b', '2026-12-21T00:00:00Z', 'running')").run();
+    await t.step({ runId: "run-b" });
+    expect(getRun(ctx.db, "run-b")?.tokens).toBeGreaterThanOrEqual(150);
+    expect(getRun(ctx.db, t.run.id)?.tokens).toBe(0);
   });
 
   it("falls back to a deterministic explanation when the model fails", async () => {
