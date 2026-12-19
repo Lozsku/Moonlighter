@@ -15,7 +15,7 @@ import type { Session } from "./runner/session.js";
 import { withStepRetry } from "./runner/step-retry.js";
 import type { StepHandlers } from "./runner/types.js";
 import { SonarClient } from "./sonar/client.js";
-import { countByStatus } from "./state/queue.js";
+import { countByStatus, requeueFailed } from "./state/queue.js";
 import { getRun, recordHeartbeat } from "./state/runs.js";
 
 export interface RunFlags {
@@ -150,10 +150,19 @@ function summarize(db: DatabaseSync, runId: string, stopReason: string | null): 
   return `Run ${runId}: ${stopReason ? `stopped (${stopReason})` : "finished"}. Jobs: ${jobs}.`;
 }
 
+/** A fresh run gives last night's failed jobs another chance; a resumed run keeps its own state. */
+export function requeueOnFreshRun(session: Pick<Session, "db" | "log" | "resumed">): number {
+  if (session.resumed) return 0;
+  const count = requeueFailed(session.db);
+  session.log.write({ agent: "runner", jobId: null, step: "queue", outcome: "requeued", durationMs: null, detail: { count } });
+  return count;
+}
+
 async function work(config: Config, session: Session, flags: RunFlags, deps: RunDeps, stop: () => boolean): Promise<string | null> {
   const now = deps.now ?? (() => new Date());
   const client =
     deps.client ?? new SonarClient({ host: config.target.sonarHost, token: config.sonarToken, organization: config.sonarOrganization });
+  requeueOnFreshRun(session);
   await runScout({ client, db: session.db, runId: session.run.id, log: session.log, config });
   const handlers = withStepRetry(
     buildHandlers(config, session, client, deps),
@@ -170,6 +179,7 @@ async function work(config: Config, session: Session, flags: RunFlags, deps: Run
   const result = await runQueue(session.db, session.log, handlers, {
     maxAttemptsPerIssue: config.limits.maxAttemptsPerIssue,
     maxJobs: config.limits.maxFixesPerNight,
+    maxConsecutiveFailures: config.limits.maxConsecutiveFailures,
     shouldStop,
   });
   return result.stopReason;

@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Config } from "../config.js";
@@ -10,8 +10,8 @@ const MAX_BUFFER = 64 * 1024 * 1024;
 const BRANCH_PREFIX = "moonlighter/";
 const COMMITTER = ["-c", "user.name=Moonlighter", "-c", "user.email=moonlighter@users.noreply.github.com"];
 
-/** Moonlighter's own virtualenv must never end up in a fix commit. */
-const NO_VENV = ":(exclude).venv";
+/** Moonlighter's own virtualenv must never end up in a fix commit; it is excluded locally in .git/info/exclude. */
+const VENV_EXCLUDE = ".venv/";
 
 type TargetConfig = Pick<Config, "target">;
 
@@ -22,12 +22,26 @@ async function exec(file: string, args: string[], cwd?: string, env?: NodeJS.Pro
 
 const git = (workDir: string, args: string[]): Promise<string> => exec("git", args, workDir);
 
+/** Appends .venv/ to .git/info/exclude unless it is already listed. */
+function excludeVenv(workDir: string): void {
+  const infoDir = join(workDir, ".git", "info");
+  const file = join(infoDir, "exclude");
+  mkdirSync(infoDir, { recursive: true });
+  const current = existsSync(file) ? readFileSync(file, "utf8") : "";
+  if (current.split(/\r?\n/).some((l) => l.trim() === VENV_EXCLUDE || l.trim() === ".venv")) return;
+  appendFileSync(file, `${current === "" || current.endsWith("\n") ? "" : "\n"}${VENV_EXCLUDE}\n`);
+}
+
 /** Clones the target repo into workDir (and runs setupCommand) unless a clone is already there. */
 export async function ensureClone(cfg: TargetConfig, opts: { cloneUrl?: string } = {}): Promise<void> {
   const { workDir, githubRepo, setupCommand } = cfg.target;
-  if (existsSync(join(workDir, ".git"))) return;
+  if (existsSync(join(workDir, ".git"))) {
+    excludeVenv(workDir);
+    return;
+  }
   const url = opts.cloneUrl ?? `https://github.com/${githubRepo}.git`;
   await exec("git", ["clone", url, workDir]);
+  excludeVenv(workDir);
   if (setupCommand.trim() !== "") await exec("/bin/sh", ["-c", setupCommand], workDir);
 }
 
@@ -48,7 +62,7 @@ export async function prepareBranch(workDir: string, branch: string, baseBranch:
   assertSafeBranch(branch, baseBranch);
   await git(workDir, ["fetch", "origin", baseBranch]);
   await git(workDir, ["checkout", "-f", "-B", branch, `origin/${baseBranch}`]);
-  await git(workDir, ["clean", "-fd", "-e", ".venv"]);
+  await git(workDir, ["clean", "-fd"]);
 }
 
 export interface DiffStat {
@@ -57,8 +71,8 @@ export interface DiffStat {
 }
 
 export async function diffStat(workDir: string, baseRef: string): Promise<DiffStat> {
-  await git(workDir, ["add", "-A", "-N", "--", ".", NO_VENV]);
-  const out = await git(workDir, ["diff", "--numstat", baseRef, "--", ".", NO_VENV]);
+  await git(workDir, ["add", "-A", "-N"]);
+  const out = await git(workDir, ["diff", "--numstat", baseRef]);
   const files: string[] = [];
   let linesChanged = 0;
   for (const line of out.split("\n").filter((l) => l !== "")) {
@@ -71,7 +85,7 @@ export async function diffStat(workDir: string, baseRef: string): Promise<DiffSt
 
 /** Commits every change (including new files); returns the sha, or null when there is nothing to commit. */
 export async function commitAll(workDir: string, message: string): Promise<string | null> {
-  await git(workDir, ["add", "-A", "--", ".", NO_VENV]);
+  await git(workDir, ["add", "-A"]);
   if ((await git(workDir, ["diff", "--cached", "--name-only"])).trim() === "") return null;
   await git(workDir, [...COMMITTER, "commit", "-q", "-m", message]);
   return (await git(workDir, ["rev-parse", "HEAD"])).trim();

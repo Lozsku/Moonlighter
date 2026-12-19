@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assertSafeBranch, branchName, commitAll, diffStat, diffText, ensureClone, prepareBranch, pushBranch } from "../../src/git/repo.js";
@@ -55,7 +55,8 @@ describe("branch workflow", () => {
 
   it("keeps .venv when cleaning", async () => {
     await setup();
-    writeFileSync(join(o.workDir, ".venv"), "keep");
+    mkdirSync(join(o.workDir, ".venv"));
+    writeFileSync(join(o.workDir, ".venv", "k"), "keep");
     await prepareBranch(o.workDir, "moonlighter/t", "main");
     expect(existsSync(join(o.workDir, ".venv"))).toBe(true);
   });
@@ -65,7 +66,8 @@ describe("branch workflow", () => {
     expect(await commitAll(o.workDir, "nothing")).toBeNull();
     writeFileSync(join(o.workDir, "a.py"), "print(1)\n");
     writeFileSync(join(o.workDir, "new.py"), "a\nb\n");
-    writeFileSync(join(o.workDir, ".venv"), "env");
+    mkdirSync(join(o.workDir, ".venv"));
+    writeFileSync(join(o.workDir, ".venv", "e"), "env");
     const stat = await diffStat(o.workDir, "origin/main");
     expect(stat.files.sort()).toEqual(["a.py", "new.py"]);
     expect(stat.linesChanged).toBe(1 + 2);
@@ -76,6 +78,33 @@ describe("branch workflow", () => {
     expect(await commitAll(o.workDir, "again")).toBeNull();
     expect(await diffText(o.workDir, "origin/main", 10000)).toContain("-import os");
     expect(await diffText(o.workDir, "origin/main", 5)).toContain("[diff truncated]");
+  });
+
+  it("works when the target gitignores .venv and a .venv folder exists", async () => {
+    const seed = join(o.root, "seed2");
+    git(o.root, "clone", "-q", o.bare, seed);
+    writeFileSync(join(seed, ".gitignore"), ".venv/\n");
+    git(seed, "add", "-A");
+    git(seed, "commit", "-q", "-m", "ignore venv");
+    git(seed, "push", "-q", "origin", "main");
+    await ensureClone(cfg(), { cloneUrl: o.bare });
+    await ensureClone(cfg(), { cloneUrl: o.bare });
+    const exclude = readFileSync(join(o.workDir, ".git", "info", "exclude"), "utf8");
+    expect(exclude.split("\n").filter((l) => l === ".venv/")).toHaveLength(1);
+    mkdirSync(join(o.workDir, ".venv"));
+    writeFileSync(join(o.workDir, ".venv", "f.txt"), "keep");
+    await prepareBranch(o.workDir, "moonlighter/t", "main");
+    writeFileSync(join(o.workDir, "a.py"), "print(1)\n");
+    expect((await diffStat(o.workDir, "origin/main")).files).toEqual(["a.py"]);
+    await commitAll(o.workDir, "msg");
+    expect(git(o.workDir, "ls-files")).not.toContain(".venv");
+    expect(existsSync(join(o.workDir, ".venv", "f.txt"))).toBe(true);
+  });
+
+  it("adds the exclude to an existing clone", async () => {
+    git(o.root, "clone", "-q", o.bare, o.workDir);
+    await ensureClone(cfg(), { cloneUrl: o.bare });
+    expect(readFileSync(join(o.workDir, ".git", "info", "exclude"), "utf8")).toContain(".venv/");
   });
 
   it("pushBranch pushes a moonlighter branch and refuses main", async () => {

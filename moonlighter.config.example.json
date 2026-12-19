@@ -16,7 +16,8 @@
     "maxEffortMinutes": 30,
     "budgetUsd": 5,
     "budgetTokens": 2000000,
-    "maxTokensPerAgentCall": 20000
+    "maxTokensPerAgentCall": 20000,
+    "maxConsecutiveFailures": 3
   },
   "tirion": { "command": "tirion", "timeoutSeconds": 900 },
   "scout": {

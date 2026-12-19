@@ -132,6 +132,28 @@ describe("runQueue stopping", () => {
   });
 });
 
+describe("circuit breaker", () => {
+  it("stops after maxConsecutiveFailures failed jobs and leaves the rest queued", async () => {
+    const s = setup();
+    for (let i = 0; i < 5; i++) enqueue(s.db, s.run.id, newJob(`j${i}`, 10 - i));
+    const handlers = makeHandlers({ fix: () => Promise.reject(new Error("systemic")) });
+    const res = await runQueue(s.db, s.log, handlers, { ...opts, maxConsecutiveFailures: 3 });
+    expect(res.stopReason).toBe("circuit breaker: 3 jobs failed in a row; last error: systemic");
+    expect(res.processed).toBe(3);
+    expect(listJobs(s.db).filter((j) => j.status === "failed")).toHaveLength(3);
+    expect(listJobs(s.db).filter((j) => j.status === "queued")).toHaveLength(2);
+    expect(readRunLog(s.logFile).some((e) => e.outcome === "stopped")).toBe(true);
+  });
+
+  it("resets the count on a non-failed outcome", async () => {
+    const s = setup();
+    for (let i = 0; i < 4; i++) enqueue(s.db, s.run.id, newJob(`j${i}`, 10 - i));
+    const handlers = makeHandlers({ fix: (c) => (c.job.issueKey === "j2" ? advance() : Promise.reject(new Error("x"))) });
+    const res = await runQueue(s.db, s.log, handlers, { ...opts, maxConsecutiveFailures: 3 });
+    expect(res).toEqual({ processed: 4, stopReason: null });
+  });
+});
+
 describe("bootSession", () => {
   it("starts fresh, resumes without endSession, and is fresh again after endSession", () => {
     const logDir = `${ctx.dir}/logs`;

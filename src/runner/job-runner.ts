@@ -103,6 +103,7 @@ export async function runQueue(
 ): Promise<{ processed: number; stopReason: string | null }> {
   let processed = 0;
   let doneCount = 0;
+  let failedInARow = 0;
   for (let job = nextJob(db); job; job = nextJob(db)) {
     const reason = stopReason(opts, doneCount);
     if (reason) {
@@ -112,6 +113,13 @@ export async function runQueue(
     const final = await runJob(db, log, job.id, handlers, opts);
     processed++;
     if (final.status === "done") doneCount++;
+    failedInARow = final.status === "failed" ? failedInARow + 1 : 0;
+    if (opts.maxConsecutiveFailures !== undefined && failedInARow >= opts.maxConsecutiveFailures) {
+      const last = (final.lastReason ?? "unknown error").slice(0, 200);
+      const reason = `circuit breaker: ${failedInARow} jobs failed in a row; last error: ${last}`;
+      logEvent(log, null, "queue", "stopped", { reason });
+      return { processed, stopReason: reason };
+    }
   }
   return { processed, stopReason: null };
 }

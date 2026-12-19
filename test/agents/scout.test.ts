@@ -93,7 +93,7 @@ describe("runScout", () => {
       client, db: ctx.db, runId: run.id, log,
       config: {
         target: { repoPath: "r", workDir: "w", setupCommand: "", testCommand: "t", githubRepo: "o/r", baseBranch: "main", sonarProjectKey: "p", sonarHost: "h" },
-        limits: { maxFixesPerNight: 1, maxAttemptsPerIssue: 2, maxDiffLines: 60, maxEffortMinutes: 30, budgetUsd: 1, budgetTokens: 1, maxTokensPerAgentCall: 1 },
+        limits: { maxFixesPerNight: 1, maxAttemptsPerIssue: 2, maxDiffLines: 60, maxEffortMinutes: 30, budgetUsd: 1, budgetTokens: 1, maxTokensPerAgentCall: 1, maxConsecutiveFailures: 3 },
         scout: { denyRules: ["python:S1135"], allowRules: [], skipSecurity: true },
       },
     };

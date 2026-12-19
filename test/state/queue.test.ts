@@ -9,6 +9,7 @@ import {
   getJob,
   listJobs,
   nextJob,
+  requeueFailed,
   sendBackToFix,
   setJobFields,
   skip,
@@ -157,5 +158,21 @@ describe("fields and counts", () => {
       failed: 0,
     });
     expect(getJob(ctx.db, 1)).toBeNull();
+  });
+});
+
+describe("requeueFailed", () => {
+  it("puts failed jobs back at fix, keeping attempts, results and last_reason", () => {
+    const r = runId();
+    const a = enqueue(ctx.db, r, newJob("f1", 2));
+    const b = enqueue(ctx.db, r, newJob("f2", 1));
+    beginStep(ctx.db, a.id, "fix");
+    completeStep(ctx.db, a.id, "fix", { ok: 1 });
+    finishJob(ctx.db, a.id, "failed", "boom");
+    finishJob(ctx.db, b.id, "needs_human", "meh");
+    expect(requeueFailed(ctx.db)).toBe(1);
+    expect(getJob(ctx.db, a.id)).toMatchObject({ status: "queued", step: "fix", stepStartedAt: null, lastReason: "boom", results: { fix: { ok: 1 } } });
+    expect(getJob(ctx.db, b.id)?.status).toBe("needs_human");
+    expect(requeueFailed(ctx.db)).toBe(0);
   });
 });

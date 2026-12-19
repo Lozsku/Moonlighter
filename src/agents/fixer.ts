@@ -96,6 +96,16 @@ function toTirionResult(json: Json | null, exitCode: number, stderr: string): Ti
   };
 }
 
+/** The Claude plan sign-in reads the macOS keychain, which needs these. They are not secrets. */
+function passthroughEnv(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const key of ["USER", "LOGNAME", "SHELL"]) {
+    const value = process.env[key];
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
+
 export async function runTirion(opts: RunTirionOptions): Promise<TirionResult> {
   const { timeoutSeconds, command } = opts.cfg.tirion;
   const workDir = resolve(opts.workDir);
@@ -104,7 +114,7 @@ export async function runTirion(opts: RunTirionOptions): Promise<TirionResult> {
     name: "Tirion",
     command,
     args: ["--cd", workDir, "--format", "result-json", "--timeout", String(timeoutSeconds), "--prompt", TIRION_PROMPT],
-    env: opts.env ?? {},
+    env: { ...passthroughEnv(), ...(opts.env ?? {}) },
     timeoutMs: (timeoutSeconds + 60) * 1000,
   });
   const runner = opts.runner ?? new CommandSubagentRunner({ previewChars: PREVIEW_CHARS });
@@ -154,6 +164,7 @@ async function explain(deps: FixerDeps, job: Job, rule: SonarRule, diff: string)
 
 async function noChange(deps: FixerDeps, job: Job, tirion: TirionResult): Promise<StepOutcome> {
   addUsage(deps.db, job.runId, tirion.tokens, tirion.estimatedUsd);
+  if (!tirion.ok) throw new Error(`Tirion failed: ${clip((tirion.error ?? "unknown error").trim(), 300)}`);
   const why = clip((tirion.error ?? tirion.finalText).trim() || "no explanation given", 200);
   return { kind: "finish", status: "needs_human", reason: `Tirion made no change: ${why}` };
 }

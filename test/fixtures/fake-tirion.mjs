@@ -12,7 +12,7 @@ const mode = process.env.FAKE_MODE ?? "ok";
 const file = /^File: (.+?)(?::\d+)?$/m.exec(task)?.[1];
 if (mode === "ok" && file) appendFileSync(join(cd, file), "# fixed by fake tirion\n");
 if (process.env.FAKE_SEEN_FILE) {
-  writeFileSync(process.env.FAKE_SEEN_FILE, JSON.stringify({ secret: process.env.FAKE_SECRET ?? "absent", args, task }));
+  writeFileSync(process.env.FAKE_SEEN_FILE, JSON.stringify({ secret: process.env.FAKE_SECRET ?? "absent", user: process.env.USER ?? "absent", logname: process.env.LOGNAME ?? "absent", args, task }));
 }
 const seen = { secret: process.env.FAKE_SECRET ?? "absent", cwd: process.cwd() };
 const failed = mode === "fail";

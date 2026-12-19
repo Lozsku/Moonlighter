@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { applyFlags, buildShouldStop, installStopFlag, parseUntil, runFlags, tirionEnvFrom } from "../../src/cli-run.js";
+import { describe, expect, it, vi } from "vitest";
+import { applyFlags, buildShouldStop, installStopFlag, parseUntil, requeueOnFreshRun, runFlags, tirionEnvFrom } from "../../src/cli-run.js";
+import { enqueue, finishJob, getJob } from "../../src/state/queue.js";
 import { addUsage, startOrResumeRun } from "../../src/state/runs.js";
-import { useTempDb } from "../state/helpers.js";
+import { newJob, useTempDb } from "../state/helpers.js";
 
 describe("buildShouldStop", () => {
   const ctx = useTempDb();
@@ -38,6 +39,31 @@ describe("buildShouldStop", () => {
     const { stop } = make({ stopRequested: () => requested });
     requested = true;
     expect(stop()).toBe("stop requested");
+  });
+});
+
+describe("requeueOnFreshRun", () => {
+  const ctx = useTempDb();
+  const setup = (resumed: boolean) => {
+    const { run } = startOrResumeRun(ctx.db);
+    const job = enqueue(ctx.db, run.id, newJob("a"));
+    finishJob(ctx.db, job.id, "failed", "boom");
+    const log = { write: vi.fn() };
+    return { job, log, session: { db: ctx.db, log, resumed } as never };
+  };
+
+  it("requeues failed jobs on a fresh run and logs it", () => {
+    const t = setup(false);
+    expect(requeueOnFreshRun(t.session)).toBe(1);
+    expect(getJob(ctx.db, t.job.id)).toMatchObject({ status: "queued", step: "fix", stepStartedAt: null, lastReason: "boom" });
+    expect(t.log.write).toHaveBeenCalledWith(expect.objectContaining({ outcome: "requeued", detail: { count: 1 } }));
+  });
+
+  it("leaves failed jobs alone on a resumed run", () => {
+    const t = setup(true);
+    expect(requeueOnFreshRun(t.session)).toBe(0);
+    expect(getJob(ctx.db, t.job.id)?.status).toBe("failed");
+    expect(t.log.write).not.toHaveBeenCalled();
   });
 });
 

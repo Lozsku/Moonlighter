@@ -234,6 +234,14 @@ export function finishJob(
   });
 }
 
+/** Gives every failed job another chance: back to the fix step. Keeps attempts, results and last_reason. */
+export function requeueFailed(db: DatabaseSync, now: Clock = defaultNow): number {
+  const res = db
+    .prepare("UPDATE jobs SET status = 'queued', step = 'fix', step_started_at = NULL, updated_at = ? WHERE status = 'failed'")
+    .run(now().toISOString());
+  return Number(res.changes);
+}
+
 export function setJobFields(
   db: DatabaseSync,
   jobId: number,

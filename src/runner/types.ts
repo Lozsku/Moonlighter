@@ -19,6 +19,8 @@ export type StepHandlers = Record<JobStep, (ctx: StepContext) => Promise<StepOut
 export interface RunnerOptions {
   maxAttemptsPerIssue: number;
   maxJobs?: number;
+  /** Stop the queue after this many jobs in a row end "failed". Default: no limit. */
+  maxConsecutiveFailures?: number;
   /** Returns a stop reason (for example "budget exhausted"), or null to keep going. */
   shouldStop?: () => string | null;
 }

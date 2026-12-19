@@ -20,6 +20,7 @@ export interface Config {
     budgetUsd: number;
     budgetTokens: number;
     maxTokensPerAgentCall: number;
+    maxConsecutiveFailures: number;
   };
   scout: { denyRules: string[]; allowRules: string[]; skipSecurity: boolean };
   model: { id: string };
@@ -45,6 +46,7 @@ const DEFAULTS = {
     budgetUsd: 5,
     budgetTokens: 2000000,
     maxTokensPerAgentCall: 20000,
+    maxConsecutiveFailures: 3,
   },
   scout: { denyRules: ["python:S1135"], allowRules: [] as string[], skipSecurity: true },
   dryRun: true,
@@ -129,6 +131,7 @@ function parseLimits(raw: Obj): Config["limits"] {
     budgetUsd: positive(l, "limits", "budgetUsd", d.budgetUsd),
     budgetTokens: positive(l, "limits", "budgetTokens", d.budgetTokens),
     maxTokensPerAgentCall: positive(l, "limits", "maxTokensPerAgentCall", d.maxTokensPerAgentCall),
+    maxConsecutiveFailures: positive(l, "limits", "maxConsecutiveFailures", d.maxConsecutiveFailures),
   };
 }
 

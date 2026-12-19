@@ -59,6 +59,24 @@ describe("runTirion (fake tirion)", () => {
     expect(child.task).toContain("File: none.txt");
   });
 
+  it("passes USER and LOGNAME but not other parent variables", async () => {
+    process.env.FAKE_SECRET = "xyz";
+    const prev = { USER: process.env.USER, LOGNAME: process.env.LOGNAME };
+    process.env.USER = "alice";
+    process.env.LOGNAME = "alice-l";
+    try {
+      const seen = join(dir, "seen.json");
+      await runTirion({ task: "File: none.txt", workDir: dir, cfg: { tirion: tirionCfg }, env: { FAKE_SEEN_FILE: seen } });
+      const child = JSON.parse(readFileSync(seen, "utf8")) as { secret: string; user: string; logname: string };
+      expect(child).toMatchObject({ user: "alice", logname: "alice-l", secret: "absent" });
+    } finally {
+      for (const [k, v] of Object.entries(prev)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
+
   it("throws TransientError on exit 75", async () => {
     await expect(runTirion({ task: "t", workDir: dir, cfg: { tirion: tirionCfg }, env: { FAKE_MODE: "exit75" } })).rejects.toBeInstanceOf(TransientError);
   });
@@ -115,6 +133,12 @@ describe("fixStep", () => {
     const out = await setup(["unused"], "nochange").step();
     expect(out).toMatchObject({ kind: "finish", status: "needs_human" });
     expect((out as { reason: string }).reason).toContain("Tirion made no change: nothing to do");
+  });
+
+  it("throws (job fails) when Tirion errors and changes nothing, still recording usage", async () => {
+    const t = setup(["unused"], "fail");
+    await expect(t.step()).rejects.toThrow("Tirion failed: provider exploded");
+    expect(getRun(ctx.db, t.run.id)?.tokens).toBe(150);
   });
 
   it("falls back to a deterministic explanation when the model fails", async () => {
