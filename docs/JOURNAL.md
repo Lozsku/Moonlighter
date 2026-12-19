@@ -44,4 +44,27 @@ A running log of how Moonlighter was built: decisions, surprises, and feedback o
 
 ### Phase 2: state store, run log, resume
 
-_(in progress)_
+**How each task ran:** Claude Code wrote a spec, Tirion built it headless (`tirion --allow-network --prompt @spec.md --format result-json`), and Claude Code reviewed the diff and reran the tests. Any problem went back to the same Tirion session (`--resume <id>`) as review feedback. Claude Code never edited the code directly.
+
+| Task | Tirion session | Review rounds | Tokens in / out | Est. cost (covered by Claude Pro) |
+| --- | --- | --- | --- | --- |
+| Scaffold (TS, vitest, node:sqlite) | `sess_880749ad076823db` | 1 (network) | 224k / 4k | $0.23 |
+| SQLite state store + queue | `sess_e6621032b035e780` | 1 | 391k / 17k | $0.44 |
+| JSONL run log + heartbeat | `sess_eb072c5f18a49113` | 1 | 371k / 9k | $0.29 |
+| Job runner + resume + SIGKILL test | `sess_c4f6acd5332dff96` | 1 | 716k / 15k | $0.53 |
+
+Result: 42 tests, about 99% line coverage on `src/`. They passed three runs in a row, including two real SIGKILL tests.
+
+**Review catches (bugs Tirion's first version had, found in review and fixed by Tirion):**
+- **SQL that SonarQube would flag.** Tirion built SQL with template strings (`${column}`, `${conflictSet}`). The values were constants, so it was safe, but SonarQube rule S2077 flags any formatted SQL as a security hotspot, and the default quality gate requires hotspots to be reviewed. Tirion replaced it with static statements and `COALESCE(?, col)`.
+- **A torn last log line swallowed the next entry.** After a SIGKILL mid-write, the next line was appended onto the fragment, and the reader dropped both. The first line after a restart is the "resumed" entry, so the pull-the-plug proof would have lost exactly the line it needs. Now the log seals a torn tail with a newline when it reopens, and there's a regression test for it.
+- **Run ids with one-second resolution.** A finish followed by a new start in the same second crashed on `UNIQUE runs.id`. Tirion first worked around it *in the tests* with a ticking clock; review moved the fix to the source (millisecond ids plus a `-2` suffix on collision).
+
+**Weird things / feedback:**
+- **Network has to be allowed up front.** Headless Tirion refused `npm install` with "no up-front headless network posture was stated". The run needs `--allow-network`, or `[permissions] unattended_network_consent = "allow"`. The refusal message named both fixes, which helped.
+- **A trailing wait.** Each headless run ends with "Waiting for the memory pass to end; ctrl+c stops waiting", which adds a few seconds after the answer.
+- **Our own `.gitignore` bug, not a tool bug.** The pattern `state/` also matched `src/state/` and `test/state/`, so git showed a "clean" tree while the state store was untracked. Anchored to `/state/`.
+- **Node's type stripping rejects TS parameter properties** (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`). Tirion found this when the kill tests spawned a child Node process on the `.ts` sources, and wrote the class without them.
+- **`node:sqlite` works under vitest 5 with no config,** but prints Node's ExperimentalWarning.
+- **A missing row in the coverage table.** `vitest --coverage` left `src/log` out of the text table once, though `lcov.info` had it. Not seen again.
+- **Claude plan quota.** Phase 2 used about 1.7M input tokens, mostly cached. Tirion re-sends a ~16k-token system prompt with every request, and a resumed session carries the whole conversation.
