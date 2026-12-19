@@ -15,8 +15,8 @@ const NO_VENV = ":(exclude).venv";
 
 type TargetConfig = Pick<Config, "target">;
 
-async function exec(file: string, args: string[], cwd?: string): Promise<string> {
-  const { stdout } = await run(file, args, { ...(cwd ? { cwd } : {}), maxBuffer: MAX_BUFFER });
+async function exec(file: string, args: string[], cwd?: string, env?: NodeJS.ProcessEnv): Promise<string> {
+  const { stdout } = await run(file, args, { ...(cwd ? { cwd } : {}), ...(env ? { env } : {}), maxBuffer: MAX_BUFFER });
   return stdout;
 }
 
@@ -82,7 +82,19 @@ export async function diffText(workDir: string, baseRef: string, maxChars: numbe
   return text.length > maxChars ? `${text.slice(0, maxChars)}\n[diff truncated]` : text;
 }
 
-export async function pushBranch(workDir: string, branch: string, baseBranch: string): Promise<void> {
+/** Git reads this config from the environment, so the token never appears in a process list or an error. */
+function authEnv(token: string): NodeJS.ProcessEnv {
+  const header = `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
+  return {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "http.extraheader",
+    GIT_CONFIG_VALUE_0: header,
+  };
+}
+
+export async function pushBranch(workDir: string, branch: string, baseBranch: string, opts: { token?: string } = {}): Promise<void> {
   assertSafeBranch(branch, baseBranch);
-  await git(workDir, ["push", "--force-with-lease", "origin", branch]);
+  await exec("git", ["push", "--force-with-lease", "origin", branch], workDir, opts.token ? authEnv(opts.token) : undefined);
 }

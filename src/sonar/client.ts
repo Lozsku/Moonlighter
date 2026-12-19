@@ -1,6 +1,8 @@
-import { HttpError, isTransient, withRetry } from "../guardrails/retry.js";
+import { fetchOk } from "../guardrails/http.js";
+import type { HttpOptions } from "../guardrails/http.js";
+import { HttpError } from "../guardrails/retry.js";
 import type { RetryOptions } from "../guardrails/retry.js";
-import type { GateStatus, SonarHotspot, SonarImpact, SonarIssue, SonarRule } from "./types.js";
+import type { CeTask, GateStatus, SonarHotspot, SonarImpact, SonarIssue, SonarRule } from "./types.js";
 
 export interface SonarClientOptions {
   host: string;
@@ -80,52 +82,32 @@ export function htmlToText(html: string): string {
   return noTags.replace(/&(quot|lt|gt|apos|#39|amp);/g, (m) => ENTITIES[m] ?? m).trim();
 }
 
-function retryAfterMs(res: Response): number | undefined {
-  const seconds = Number(res.headers.get("Retry-After"));
-  return Number.isFinite(seconds) && res.headers.get("Retry-After") !== null ? seconds * 1000 : undefined;
-}
-
 export class SonarClient {
   private readonly host: string;
   private readonly token: string;
   private readonly organization: string;
-  private readonly fetchFn: typeof fetch;
-  private readonly retry: Partial<RetryOptions>;
-  private readonly timeoutMs: number;
+  private readonly http: HttpOptions;
   private readonly ruleCache = new Map<string, SonarRule>();
 
   constructor(opts: SonarClientOptions) {
     this.host = opts.host.replace(/\/+$/, "");
     this.token = opts.token;
     this.organization = opts.organization;
-    this.fetchFn = opts.fetch ?? fetch;
-    this.retry = opts.retry ?? {};
-    this.timeoutMs = opts.timeoutMs ?? 30000;
-  }
-
-  private retryOptions(): RetryOptions {
-    return { retries: 3, baseDelayMs: 500, maxDelayMs: 10000, isRetryable: isTransient, ...this.retry };
-  }
-
-  private async requestOnce(path: string, params: URLSearchParams): Promise<Response> {
-    const url = `${this.host}${path}?${params.toString()}`;
-    const res = await this.fetchFn(url, {
-      method: "GET",
-      headers: { Authorization: `Bearer ${this.token}` },
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
-    if (res.ok) return res;
-    const retryMs = retryAfterMs(res);
-    throw new HttpError(`Sonar request failed: HTTP ${res.status} for ${path}`, {
-      status: res.status,
-      url: `${this.host}${path}`,
-      ...(retryMs === undefined ? {} : { retryAfterMs: retryMs }),
-    });
+    this.http = {
+      ...(opts.fetch ? { fetch: opts.fetch } : {}),
+      ...(opts.retry ? { retry: opts.retry } : {}),
+      timeoutMs: opts.timeoutMs ?? 30000,
+    };
   }
 
   private async get(path: string, params: Record<string, string>): Promise<Json> {
-    const query = new URLSearchParams(params);
-    const res = await withRetry(() => this.requestOnce(path, query), this.retryOptions());
+    const res = await fetchOk(this.http, {
+      label: "Sonar",
+      base: this.host,
+      path,
+      query: new URLSearchParams(params),
+      init: { method: "GET", headers: { Authorization: `Bearer ${this.token}` } },
+    });
     const body: unknown = await res.json();
     if (!isObject(body)) throw new Error(`Unexpected response shape from ${path}`);
     return body;
@@ -161,6 +143,25 @@ export class SonarClient {
     };
     if (opts.branch) params.branch = opts.branch;
     return this.getAllPages("/api/issues/search", params, 500, "issues", parseIssue);
+  }
+
+  /** Fetches issues by key (any status), for example to read the original issue's hash. */
+  searchIssuesByKeys(keys: string[]): Promise<SonarIssue[]> {
+    if (keys.length === 0) return Promise.resolve([]);
+    const params = { issues: keys.join(","), organization: this.organization };
+    return this.getAllPages("/api/issues/search", params, 500, "issues", parseIssue);
+  }
+
+  async ceTask(id: string): Promise<CeTask> {
+    const body = await this.get("/api/ce/task", { id });
+    const task = isObject(body.task) ? body.task : {};
+    const analysisId = str(task.analysisId);
+    const errorMessage = str(task.errorMessage);
+    return {
+      status: str(task.status) ?? "UNKNOWN",
+      ...(analysisId === undefined ? {} : { analysisId }),
+      ...(errorMessage === undefined ? {} : { errorMessage }),
+    };
   }
 
   searchHotspotsToReview(projectKey: string): Promise<SonarHotspot[]> {

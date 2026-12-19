@@ -34,3 +34,9 @@ export interface SonarRule {
   name: string;
   description: string;
 }
+
+export interface CeTask {
+  status: string;
+  analysisId?: string;
+  errorMessage?: string;
+}
