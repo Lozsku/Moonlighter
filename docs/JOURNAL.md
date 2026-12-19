@@ -98,3 +98,19 @@ Result: 42 tests, about 99% line coverage on `src/`. They passed three runs in a
 - **Secret masking reaches Tirion's own summary.** While building the demo, Tirion's secret masking redacted the planted dummy password in its tool output, so its summary couldn't say what was in the file. The file itself was correct.
 - **The sandbox blocks Homebrew Python's `__pycache__` writes.** This is harmless.
 - **`moonlighter-ci` was the token's name, not an organization.** `GET /api/organizations/search?member=true` showed the real organization key, `lozsku`, the personal GitHub-linked org.
+
+### Phase 3: going live
+
+- **CI on both repos:** `SonarSource/sonarqube-scan-action@v9.0.0` (released 2026-12-16), with `actions/*@v7`. Tirion wrote both workflows, `sess_6127e3d55220bbab` and `sess_125a7a6b5cf5c619`.
+- **Pushing workflows needs the `workflow` scope.** GitHub refused the push until the `gh` login had it (`gh auth refresh -s workflow`).
+- **Moonlighter's quality gate passes on its first analysis:** coverage 94.7%, 0 bugs, 0 vulnerabilities, 0 hotspots, 0% duplication.
+- **Big SonarQube Cloud surprise: the default Python profile is now "Sonar way core"** (314 rules). It doesn't turn on most maintainability rules: S1481 unused locals, S3776 cognitive complexity, S1192 duplicated literals, S125 commented-out code, S1066, S5754, S117, S1542, S1172, S107 and S1135. The first scan of the demo found **2 issues instead of about 39**.
+  - The built-in alternatives are "Sonar way extended" (350 rules), "Sonar way comprehensive" (497) and "Sonar agentic AI" (388).
+  - `api/qualityprofiles/add_project` (one project) is refused on the Free plan: "Organization … is not allowed to perform this action".
+  - `api/qualityprofiles/set_default` (the org default) works, so the org's **Python** default is now "Sonar way comprehensive". Moonlighter is TypeScript, so its profile is unchanged, and the quality gate wasn't touched.
+  - After a rerun the demo shows **30 issues**.
+- **Planted issues that SonarQube didn't report:**
+  - **Unused imports:** no Python profile contains `python:S1128`.
+  - **"Too many parameters" (S107):** Python's default threshold is 13, and 8 were planted.
+  - **The two security hotspots** (a hardcoded dummy password and `random` used for a coupon code): 0 hotspots were reported.
+- **First live `moonlighter scout`:** 30 issues found, 27 queued and ranked, 3 skipped with reasons (2 TODOs on the deny list, and one 32-minute complexity refactor over the 30-minute limit). A second run left the same 30 rows. The one bug, `openDb` not creating `state/`, was fixed by Tirion in `sess_81832a18e329bdbf`.
