@@ -77,3 +77,24 @@ Result: 42 tests, about 99% line coverage on `src/`. They passed three runs in a
   - `effort` is a string like `"2h1min"`, not a number.
   - The old `type` field shows `RELIABILITY` in the example, a software-quality value, not `BUG` or `CODE_SMELL`. It's deprecated anyway; rank by `impacts` instead.
 - **No Java on this Mac** (`Unable to locate a Java Runtime`). The SonarScanner needs one, so it has to be solved in phase 4.
+
+### Phase 3: Scout and the SonarQube client
+
+| Task | Tirion session | Review rounds | Notes |
+| --- | --- | --- | --- |
+| Demo target app (`tidepool`, about 39 planted issues) | `sess_b26118919658c287` | 0 | 38 tests, 46% coverage, `PLANTED_ISSUES.md` |
+| Config, retry, Sonar client, Scout, CLI | `sess_fdc81b9268164b87` | 1 | 100 tests. 2 earlier attempts crashed, see below. |
+
+**Review catch:** `AbortSignal.timeout()` rejects with a `DOMException` named `TimeoutError`, not `AbortError`, so timed-out Sonar calls were never retried. Tirion fixed it and added a test.
+
+**Tirion feedback / weird things:**
+- **Root cause of the "Claude Code stopped before it answered" crash.** We traced it through the session's `events.jsonl`:
+  1. The model ran a shell command that touched `.env.example`.
+  2. Tirion treats any `.env*` path as a credential path (`hazard: sensitive_path`), and in headless mode raised a permission card that was "allowed once and recorded".
+  3. The command then ran as a background job waiting on a "permission continuation".
+  4. The **next** request to the Claude plan provider failed validation five times, and the session died.
+  
+  The earlier "list the files in this folder" crash is very likely the same thing. **Workaround:** tell Tirion in the prompt never to read `.env*` files, and give it their contents inline. With that, the same spec completed on the first try. To report.
+- **Secret masking reaches Tirion's own summary.** While building the demo, Tirion's secret masking redacted the planted dummy password in its tool output, so its summary couldn't say what was in the file. The file itself was correct.
+- **The sandbox blocks Homebrew Python's `__pycache__` writes.** This is harmless.
+- **`moonlighter-ci` was the token's name, not an organization.** `GET /api/organizations/search?member=true` showed the real organization key, `lozsku`, the personal GitHub-linked org.
