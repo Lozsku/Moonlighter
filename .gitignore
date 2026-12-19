@@ -155,3 +155,10 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Moonlighter
+!.env.example
+.DS_Store
+state/
+runs/
+MORNING_REPORT.md
