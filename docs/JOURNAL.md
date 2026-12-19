@@ -114,3 +114,33 @@ Result: 42 tests, about 99% line coverage on `src/`. They passed three runs in a
   - **"Too many parameters" (S107):** Python's default threshold is 13, and 8 were planted.
   - **The two security hotspots** (a hardcoded dummy password and `random` used for a coupon code): 0 hotspots were reported.
 - **First live `moonlighter scout`:** 30 issues found, 27 queued and ranked, 3 skipped with reasons (2 TODOs on the deny list, and one 32-minute complexity refactor over the 30-minute limit). A second run left the same 30 rows. The one bug, `openDb` not creating `state/`, was fixed by Tirion in `sess_81832a18e329bdbf`.
+
+### Phase 4: Fixer, Verifier, PRs
+
+| Task | Tirion session | Notes |
+| --- | --- | --- |
+| Fixer: git, Omega model helper, Tirion through Omega's subagent runner | `sess_68ef5d605d9d41f3` | 123 tests |
+| Verifier, `decide()`, PR step, `moonlighter run` | `sess_c47c81cfea5eed9f` | 172 tests |
+| Fixes from the first live run (below) | `sess_dc9dcfc8897d6a06` | 181 tests |
+
+**Facts checked before building:**
+- **⚠️ An npm name trap in the Omega docs.** The code samples import `@omega/core`, which is the monorepo alias. On npm, `@omega/core` is an **unrelated third-party alpha package**. The real package is `@future-agi/omega-core@1.7.0`. Installing it in a scratch folder confirmed every API we use: `runAgent`, `CommandSubagentRunner`, `createShellSubagentProfile`, `LocalSandbox`, and `scriptedModel` (from `/testing`).
+- **Gemini through Omega has no built-in price,** so the spend cap uses `maxRunTokens`. A probe call with the free AI Studio key: 113 tokens, `costUsd: 0`.
+- **`CommandSubagentRunner` returns only bounded stdout previews,** so the runner is built with `previewChars: 200000` to hold Tirion's whole JSON result.
+- **`@sonar/scan@5.1.0` downloads its own JRE** (OpenJDK 21), so no Java install was needed.
+  - A local scan of the demo took 51 s on the first run.
+  - The scratch verify project shows the same 30 issues, and each issue carries a stable line `hash`.
+  - The scanner's "QUALITY GATE STATUS: FAILED" on a fresh project is misleading: the API says `NONE`. So the Verifier ignores the scanner's exit code and polls `/api/ce/task` instead.
+  - The scanner also leaves `.scannerwork/` in the scanned repo, so its working directory is moved outside the clone.
+- **GitHub REST, checked against GitHub's own OpenAPI description:** `GET /repos/{o}/{r}/pulls?head=owner:branch&state=all` (lookup before create), and `POST …/pulls` with `{title, head, base, body, draft}`.
+
+**First live end-to-end dry run** (`moonlighter run --max-fixes 1 --dry-run`) failed, though all 172 unit tests had passed:
+1. **Every Tirion call inside Omega's sandbox failed** with "This Claude plan is unavailable".
+   - Bisected by hand: `env -i PATH HOME TMPDIR tirion …` fails, and adding `USER`, `LOGNAME` and `SHELL` works. The Claude plan sign-in reads the macOS Keychain.
+   - Omega's `LocalSandbox({ inheritEnv: false })` strips those along with the secrets. **Omega feedback:** maybe keep `USER` and `LOGNAME` in the minimal env, or document them.
+2. **`git add -A -N -- . ':(exclude).venv'` errors** when the repo already gitignores `.venv`: Git refuses a pathspec that names an ignored path. The tests' temp repos had no `.gitignore`, so they never hit it.
+3. **Design flaw: no circuit breaker.** One systemic error marked **all 27 jobs "failed" in 44 seconds**. A team could not leave that running. Fix: stop after 3 consecutive failures.
+4. **"Tirion couldn't run" was being recorded as "needs human".** It's an infrastructure failure, not a property of the issue.
+5. **Failed jobs were terminal forever.** Fix: requeue failed jobs at the start of each fresh (not resumed) run.
+
+**Lesson:** fakes passed while real-world details broke. The env needed by the Keychain, Git's pathspec rules and a cascade of failures only showed up against the real repo, the real Tirion and the real SonarQube.
