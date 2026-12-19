@@ -8,10 +8,10 @@ Source: the hackathon page and its Rules tab (wemakedevs.org/hackathons/nightshi
 
 | # | Requirement | Status | Where / notes |
 | --- | --- | --- | --- |
-| 1 | Public GitHub repo, started during the hackathon, with a README explaining what the agents do and how to run them | 🟡 repo public, README to do (phase 7) | https://github.com/Lozsku/Moonlighter |
+| 1 | Public GitHub repo, started during the hackathon, with a README explaining what the agents do and how to run them | ✅ README written (phase 7) | https://github.com/Lozsku/Moonlighter |
 | 2 | SonarQube Cloud project link, with the **quality gate passing on main** | ✅ passing (coverage 94.7%, 0 bugs, 0 vulnerabilities, 0 hotspots) | https://sonarcloud.io/project/overview?id=Lozsku_Moonlighter. Recheck after every push. |
 | 3 | A run log showing the agents **worked on their own for at least 6 hours** during the hackathon | ⬜ to do (after phase 6) | `runs/<run-id>.jsonl` with heartbeats, to commit under `docs/evidence/` |
-| 4 | Demo video, **3 minutes or less**, showing **Tirion building the project**, **the agents at work** and **the pull-the-plug test** | ⬜ to do | Record Tirion building one piece interactively, plus a sped-up overnight log and `scripts/pull_the_plug.sh` |
+| 4 | Demo video, **3 minutes or less**, showing **Tirion building the project**, **the agents at work** and **the pull-the-plug test** | ⬜ to do (shot list ready: docs/VIDEO.md) | Record Tirion building one piece interactively, plus a sped-up overnight log and `scripts/pull_the_plug.sh` |
 | 5 | Short feedback form on Tirion and Omega | ⬜ to do | Material in `docs/JOURNAL.md` ("Tirion feedback / weird things") |
 
 ## Rules to keep
@@ -19,7 +19,7 @@ Source: the hackathon page and its Rules tab (wemakedevs.org/hackathons/nightshi
 | Rule | Status | Notes |
 | --- | --- | --- |
 | Built with **Tirion** (main build tool) and agents run on **Omega**. "A project that only uses one of them can't win." | ✅ in progress | Every code commit names its Tirion session. Omega: `@future-agi/omega-core` (runAgent, CommandSubagentRunner, LocalSandbox). |
-| Other AI tools allowed, but they must be listed in the README | ⬜ README | Claude Code (planning, review, specs and commits), and Gemini via Omega at runtime |
+| Other AI tools allowed, but they must be listed in the README | ✅ README "AI tools used" | Claude Code (planning, review, specs and commits), and Gemini via Omega at runtime |
 | Code, agents and SonarQube project created during the hackathon (from 17 Dec 2026) | ✅ | Repos and SonarQube projects were created on 2026-12-20 |
 | Open-source license | ✅ | Apache-2.0 (Moonlighter), MIT (demo target) |
 | No secrets committed | ✅ | `.env` is gitignored (mode 600) and secrets come only from env. Before submitting, rotate the SonarQube token, which was pasted in chat. |
