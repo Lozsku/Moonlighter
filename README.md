@@ -116,6 +116,10 @@ make night UNTIL=07:00     # the real thing: real PRs, Mac kept awake with caffe
 
 Every action is a line in `runs/<run-id>.jsonl`: timestamp, agent, job id, step, outcome, duration, and detail. A heartbeat is logged every 2 minutes.
 
+### Watching a run
+
+In a second terminal, `make watch` gives a live view of the newest run log (`scripts/watch_log.sh`).
+
 ## The pull-the-plug test
 
 ```bash

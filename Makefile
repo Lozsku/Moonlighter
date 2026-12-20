@@ -2,7 +2,7 @@ SHELL := /bin/bash
 UNTIL ?= 07:00
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test scout run night report plug plug-real clean-state
+.PHONY: help setup test scout run night watch report plug plug-real clean-state
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -27,6 +27,9 @@ run: ## One dry-run fix (no PRs)
 
 night: ## The overnight run until $(UNTIL) (default 07:00), real PRs, machine kept awake
 	caffeinate -dimsu node dist/cli.js run --no-dry-run --until $(UNTIL)
+
+watch: ## Live view of the newest run log
+	bash scripts/watch_log.sh
 
 report: ## Rewrite MORNING_REPORT.md from saved state
 	node dist/cli.js report
