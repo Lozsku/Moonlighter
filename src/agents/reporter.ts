@@ -24,6 +24,8 @@ export interface ReportJob {
   prUrl: string | null;
   branch: string | null;
   dryRun: boolean;
+  /** The explanation is the deterministic fallback, not model-written. */
+  fallbackExplanation: boolean;
 }
 
 export interface SkipGroup {
@@ -57,6 +59,8 @@ export interface ReportData {
   lastEntryAt: string | null;
   restartTimes: string[];
   fixed: ReportJob[];
+  /** Jobs done by an earlier run (not handled in this one). */
+  fixedEarlier: number;
   /** The subset of `fixed` that was rejected at least once first. */
   rejectedThenFixed: ReportJob[];
   needsHuman: ReportJob[];
@@ -168,7 +172,9 @@ function toReportJob(job: Job): ReportJob {
   const pr = job.results.open_pr;
   const dryRun = isObj(pr) && pr.dryRun === true;
   const dryBranch = isObj(pr) && typeof pr.branch === "string" ? pr.branch : null;
+  const fix = job.results.fix;
   return {
+    fallbackExplanation: isObj(fix) && fix.explanationSource === "fallback",
     id: job.id,
     issueKey: job.issueKey,
     rule: job.rule,
@@ -205,11 +211,13 @@ function groupReasons(jobs: ReportJob[]): SkipGroup[] {
 
 function groupJobs(touched: Job[], all: Job[]) {
   const by = (status: JobStatus): ReportJob[] => touched.filter((j) => j.status === status).map(toReportJob);
-  const skipped = by("skipped");
+  const skipped = all.filter((j) => j.status === "skipped").map(toReportJob);
   const fixed = by("done");
+  const touchedIds = new Set(touched.map((j) => j.id));
   const plainSkips = skipped.filter((j) => j.reason !== HOTSPOT_REASON);
   return {
     fixed,
+    fixedEarlier: all.filter((j) => j.status === "done" && !touchedIds.has(j.id)).length,
     rejectedThenFixed: fixed.filter((j) => j.attempts > 0),
     needsHuman: by("needs_human"),
     failed: by("failed"),
@@ -274,6 +282,10 @@ function headline(data: ReportData): string {
   const n = data.fixed.length;
   const found = data.found;
   const dry = n > 0 && data.fixed.every((j) => j.dryRun) ? " (dry run: no PRs opened)" : "";
+  if (n > 0 && dry === "" && data.queued === 0 && needsYou(data) === 0) {
+    const clear = `Fixed ${plural(n, "issue")} tonight. Every fixable issue now has a PR.`;
+    return data.simulated ? `${clear} (simulation)` : clear;
+  }
   const lead = n === 0 ? `Nothing fixed this time${found === null ? "" : ` (0 of ${plural(found, "issue")})`}.` : `Fixed ${fixedOf(n, found)} while you slept${dry}.`;
   const need = needsYou(data);
   const text = need === 0 ? lead : `${lead} ${need} ${need === 1 ? "needs" : "need"} you.`;
@@ -284,11 +296,11 @@ function glanceRows(data: ReportData): string[][] {
   const { run } = data;
   const counts = [
     `${data.found ?? "?"} found`,
-    `${data.fixed.length} fixed`,
-    `${data.needsHuman.length} needs human`,
-    `${data.failed.length} failed`,
+    `${data.fixed.length} fixed tonight`,
+    ...(data.fixedEarlier > 0 ? [`${data.fixedEarlier} fixed earlier`] : []),
+    `${needsYou(data)} need you`,
     `${data.skippedCount + data.hotspots.length} skipped`,
-    `${data.queued} left in queue`,
+    `${data.queued} left`,
   ];
   return [
     ["Window", windowText(data)],
@@ -316,7 +328,23 @@ function fixRef(job: ReportJob): string {
 
 function fixedLine(job: ReportJob): string {
   const retry = job.attempts > 0 ? ` (accepted on ${ordinal(job.attempts + 1)} attempt)` : "";
-  return `- ${fixRef(job)}: ${plain(job.explanation ?? job.message, 160)} · \`${job.rule}\` at ${where(job)}${retry}`;
+  const text = job.fallbackExplanation ? "" : `${plain(job.explanation ?? job.message, 160)} · `;
+  return `- ${fixRef(job)}: ${text}\`${job.rule}\` at ${where(job)}${retry}`;
+}
+
+const API_RULES: Record<string, "rename" | "param"> = { "python:S1542": "rename", "python:S100": "rename", "python:S1172": "param" };
+
+/** One line naming PRs that rename a public function or drop a parameter: mergeable, but callers elsewhere may break. */
+function worthALook(fixed: ReportJob[]): string[] {
+  const numbers = (kind: "rename" | "param"): string[] =>
+    fixed.filter((j) => API_RULES[j.rule] === kind && j.prUrl).flatMap((j) => /\/pull\/(\d+)/.exec(j.prUrl as string)?.[1] ?? []).map((n) => `#${n}`);
+  const part = (kind: "rename" | "param", one: string, many: string): string[] => {
+    const prs = numbers(kind);
+    if (prs.length === 0) return [];
+    return [prs.length === 1 ? `PR ${prs[0]} ${one}` : `PRs ${prs.join(", ")} ${many}`];
+  };
+  const parts = [...part("rename", "renames a public function", "rename public functions"), ...part("param", "removes a function parameter", "remove function parameters")];
+  return parts.length === 0 ? [] : [`- ⚠️ Worth a human look: ${parts.join("; ")}`];
 }
 
 function needsLine(job: ReportJob, label: string): string {
@@ -342,7 +370,12 @@ function skippedLines(data: ReportData): string[] {
 function stopText(data: ReportData): string {
   const { run } = data;
   if (run.endedAt === null) return "The run has not ended: it is still going, or it was interrupted.";
-  return run.stopReason ? `Stopped early: ${plain(run.stopReason, 200)}` : "Queue empty: nothing left to try.";
+  if (!run.stopReason || /^queue empty/i.test(run.stopReason)) return "Queue empty: nothing left to try.";
+  if (run.stopReason.startsWith("deadline reached")) {
+    const later = run.stopReason.includes("fix limit hit earlier") ? "; fix limit hit earlier" : "";
+    return `Worked until the deadline (${clock(new Date(run.endedAt))} local)${later}`;
+  }
+  return `Stopped early: ${plain(run.stopReason, 200)}`;
 }
 
 function restartText(data: ReportData): string[] {
@@ -383,7 +416,7 @@ export function renderReport(data: ReportData, summaryLine?: string | null): str
   const blocks = [
     top(data, summaryLine),
     glance(data),
-    section("✅ Fixed", data.fixed.map(fixedLine)),
+    section("✅ Fixed", [...data.fixed.map(fixedLine), ...worthALook(data.fixed)], data.fixed.length),
     section("🙋 Needs you", needs),
     section("⏭️ Skipped on purpose", skippedLines(data), data.skippedCount + data.hotspots.length),
     ["## 🌙 How the night went", "", ...nightLines(data)],
@@ -403,7 +436,7 @@ function summaryInput(data: ReportData): string {
   const skips = data.skipped.slice(0, 3).map((g) => `- skipped x${g.count}: ${plain(g.reason, 100)}`);
   return [
     headline(data),
-    `Found ${data.found ?? "unknown"}, fixed ${data.fixed.length}, needs human ${data.needsHuman.length}, failed ${data.failed.length}, skipped ${data.skippedCount + data.hotspots.length}, queued ${data.queued}.`,
+    `Found ${data.found ?? "unknown"}, fixed tonight ${data.fixed.length}, fixed earlier ${data.fixedEarlier}, needs human ${data.needsHuman.length}, failed ${data.failed.length}, skipped ${data.skippedCount + data.hotspots.length}, queued ${data.queued}.`,
     `Stopped: ${data.run.stopReason ?? "queue empty"}. Restarts: ${data.run.restarts}.`,
     ...reasons,
     ...skips,

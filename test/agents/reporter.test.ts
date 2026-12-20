@@ -28,6 +28,18 @@ describe("collectReport", () => {
     expect(d.skippedCount).toBe(2);
     expect(d.hotspots).toMatchObject([{ issueKey: "G7", rule: "typescript:S5332" }]);
     expect(d.queued).toBe(2);
+    expect(d.fixedEarlier).toBe(1);
+  });
+
+  it("counts skipped jobs from other runs and marks fallback explanations", () => {
+    const { runId, logPath } = buildFixture(ctx);
+    const other = (ctx.db.prepare("SELECT id FROM runs WHERE id != ? LIMIT 1").get(runId) as { id: string }).id;
+    ctx.db.prepare("UPDATE jobs SET run_id = ?, updated_at = '2026-12-01T00:00:00.000Z' WHERE issue_key = 'E5'").run(other);
+    ctx.db.prepare("UPDATE jobs SET results = ? WHERE issue_key = 'A1'").run(JSON.stringify({ fix: { explanationSource: "fallback" } }));
+    const d = collectReport(ctx.db, runId, logPath);
+    expect(d.skippedCount).toBe(2);
+    expect(d.skipped).toEqual([{ reason: "rule on deny list: python:S1135", count: 2 }]);
+    expect(d.fixed.map((j) => j.fallbackExplanation)).toEqual([true, false]);
   });
 
   it("reads the scout summary and the heartbeats from the log", () => {
@@ -83,7 +95,7 @@ describe("renderReport", () => {
     expect(md).toContain("(7h 12m)");
     expect(md).toContain("| Restarts survived | 1 |");
     expect(md).toContain("| Quality gate | ❌ ERROR → ✅ OK |");
-    expect(md).toContain("27 found · 2 fixed · 1 needs human · 1 failed · 3 skipped · 2 left in queue");
+    expect(md).toContain("27 found · 2 fixed tonight · 1 fixed earlier · 2 need you · 3 skipped · 2 left");
     expect(md).toContain("1,234 tokens · ≈ $0.42");
   });
 
@@ -113,6 +125,41 @@ describe("renderReport", () => {
     expect(md).toContain("- Survived 1 restart (resumed at ");
     expect(md).toContain("[runs/");
     expect(md).toContain(`[SonarQube project](${SONAR})`);
+  });
+
+  it("words the deadline stop, keeping other reasons as early stops", () => {
+    const d = data();
+    const stop = (stopReason: string | null) => renderReport({ ...d, run: { ...d.run, stopReason } });
+    expect(stop("deadline reached")).toMatch(/- Worked until the deadline \(\d\d:\d\d local\)\n/);
+    expect(stop("deadline reached (fix limit hit earlier)")).toMatch(/\(\d\d:\d\d local\); fix limit hit earlier\n/);
+    expect(stop("deadline reached")).not.toContain("Stopped early");
+    expect(stop(null)).toContain("- Queue empty: nothing left to try.");
+    expect(stop("max jobs reached")).toContain("- Stopped early: max jobs reached");
+  });
+
+  it("gives the all-clear headline and omits 'fixed earlier' when 0", () => {
+    const d = data();
+    const clear = { ...d, needsHuman: [], failed: [], queued: 0, fixedEarlier: 0, found: 30 };
+    const md = renderReport(clear);
+    expect(md).toContain("**Fixed 2 issues tonight. Every fixable issue now has a PR.**".replace("2 issues", "2 issues"));
+    expect(md).not.toContain("fixed earlier");
+    expect(renderReport({ ...clear, queued: 1 })).toContain("**Fixed 2 of 30 issues while you slept.**");
+  });
+
+  it("shows only rule and location for fallback explanations", () => {
+    const d = data();
+    const md = renderReport({ ...d, fixed: [{ ...(d.fixed[0] as ReportJob), fallbackExplanation: true }] });
+    expect(md).toContain("- [PR #12](https://github.com/own/repo/pull/12): `ts:S1128` at `src/a.ts:3`");
+    expect(md).not.toContain("Removed the unused import.");
+  });
+
+  it("adds one 'Worth a human look' line for API-visible fixes", () => {
+    const d = data();
+    const pr = (n: number, rule: string): ReportJob => ({ ...(d.fixed[0] as ReportJob), id: 200 + n, rule, prUrl: `https://github.com/own/repo/pull/${n}` });
+    const md = renderReport({ ...d, fixed: [pr(3, "python:S1542"), pr(5, "python:S100"), pr(7, "python:S1172")] });
+    expect(md.split("\n").filter((l) => l.includes("Worth a human look"))).toEqual(["- ⚠️ Worth a human look: PRs #3, #5 rename public functions; PR #7 removes a function parameter"]);
+    expect(renderReport({ ...d, fixed: [pr(3, "python:S1542")] })).toContain("Worth a human look: PR #3 renames a public function");
+    expect(renderReport(d)).not.toContain("Worth a human look");
   });
 
   it("stays short for a typical night", () => {
