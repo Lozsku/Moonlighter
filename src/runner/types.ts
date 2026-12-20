@@ -41,4 +41,6 @@ export interface RunnerOptions {
   maxConsecutiveFailures?: number;
   /** Returns a stop reason (for example "budget exhausted"), or null to keep going. */
   shouldStop?: () => string | null;
+  /** Awaited before each job is claimed (for pacing); shouldStop is checked again afterwards. */
+  beforeJob?: () => Promise<void>;
 }

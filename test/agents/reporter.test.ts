@@ -138,6 +138,12 @@ describe("renderReport", () => {
     expect(md).toContain("## 🌙 How the night went");
   });
 
+  it("mentions pacing only when it is set", () => {
+    const d = data();
+    expect(renderReport({ ...d, paceMinutes: 20 })).toContain("- Paced: at least 20 min between fixes");
+    expect(renderReport({ ...d, paceMinutes: 0 })).not.toContain("Paced:");
+  });
+
   it("shows an unfinished run honestly and handles a missing gate", () => {
     const d = data({ gateAfter: null });
     const open = { ...d, run: { ...d.run, status: "running" as const, endedAt: null, gateAfter: null } };

@@ -126,6 +126,11 @@ export async function runQueue(db: DatabaseSync, log: RunLog, handlers: StepHand
   for (let job = nextJob(db); job; job = nextJob(db)) {
     const reason = stopReason(opts, done);
     if (reason) return stopped(log, { processed, done, stopReason: reason });
+    if (opts.beforeJob) {
+      await opts.beforeJob();
+      const after = stopReason(opts, done);
+      if (after) return stopped(log, { processed, done, stopReason: after });
+    }
     const final = await runClaimed(db, log, job.id, handlers, opts);
     if (final instanceof PlanLimitError) {
       const pause = { reason: `plan limit: ${final.message.slice(0, 200)}`, resumeAt: final.resumeAt };

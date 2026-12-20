@@ -12,9 +12,16 @@ const cfg = (setupCommand = "") => ({
 describe("branchName / assertSafeBranch", () => {
   it("is deterministic and uses safe characters", () => {
     const job = { rule: "python:S1481", issueKey: "AZabc 123/456" };
-    expect(branchName(job)).toBe("moonlighter/python-s1481-azabc-12");
+    expect(branchName(job)).toMatch(/^moonlighter\/python-s1481-[0-9a-f]{10}$/);
     expect(branchName(job)).toBe(branchName(job));
-    expect(branchName(job)).toMatch(/^moonlighter\/[a-z0-9._-]+$/);
+    expect(() => assertSafeBranch(branchName(job), "main")).not.toThrow();
+  });
+
+  it("differs for keys that share the first 8 characters and the rule", () => {
+    const a = branchName({ rule: "python:S1172", issueKey: "AZabcdef-one" });
+    const b = branchName({ rule: "python:S1172", issueKey: "AZabcdef-two" });
+    expect(a).not.toBe(b);
+    expect(() => assertSafeBranch(a, "main")).not.toThrow();
   });
 
   it("rejects the base branch and foreign names", () => {

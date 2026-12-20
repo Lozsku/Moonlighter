@@ -65,6 +65,8 @@ export interface ReportData {
   skippedCount: number;
   hotspots: ReportJob[];
   queued: number;
+  /** limits.minMinutesBetweenFixes of the run; 0 = not paced. */
+  paceMinutes: number;
   logFile: string;
   sonarUrl: string | null;
 }
@@ -72,6 +74,7 @@ export interface ReportData {
 export interface CollectOptions {
   now?: () => Date;
   sonarUrl?: string | null;
+  paceMinutes?: number;
   /** The run is ending right now (its row is not finished yet): use `now` as the end and this stop reason. */
   ending?: { stopReason: string | null };
 }
@@ -230,6 +233,7 @@ export function collectReport(db: DatabaseSync, runId: string, logPath: string, 
     found: foundIssues(entries),
     ...logStats(entries),
     ...groupJobs(touchedBy(all, run), all),
+    paceMinutes: opts.paceMinutes ?? 0,
     logFile: `runs/${runId}.jsonl`,
     sonarUrl: opts.sonarUrl ?? null,
   };
@@ -356,7 +360,8 @@ function pauseText(data: ReportData): string[] {
 function nightLines(data: ReportData): string[] {
   const gap = data.longestGapMs === null ? [] : [`Longest silent gap: ${formatDuration(data.longestGapMs)}.`];
   const beats = data.lastEntryAt === null ? [] : [`${plural(data.heartbeats, "heartbeat")} logged.`];
-  return [stopText(data), ...beats, ...gap, ...restartText(data), ...pauseText(data)].map((t) => `- ${t}`);
+  const pace = data.paceMinutes > 0 ? [`Paced: at least ${data.paceMinutes} min between fixes`] : [];
+  return [stopText(data), ...pace, ...beats, ...gap, ...restartText(data), ...pauseText(data)].map((t) => `- ${t}`);
 }
 
 function footer(data: ReportData): string[] {
@@ -479,6 +484,7 @@ export async function writeReport(opts: WriteReportOptions): Promise<string> {
   await fillGateAfter(opts, log);
   const data = collectReport(opts.db, opts.runId, opts.logPath, {
     sonarUrl: sonarProjectUrl(opts.cfg.target),
+    paceMinutes: opts.cfg.limits.minMinutesBetweenFixes ?? 0,
     ...(opts.ending ? { ending: opts.ending } : {}),
   });
   writeAtomically(opts.outPath, renderReport(data, opts.skipSummary ? null : await summarize(data, opts.cfg, opts.providers)));

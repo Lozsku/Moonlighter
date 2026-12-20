@@ -24,6 +24,8 @@ export interface Config {
     maxCooldowns: number;
     cooldownMinutes: number;
     idlePollMinutes: number;
+    /** With --until: minimum minutes between the starts of two fixes. 0 = no pacing. */
+    minMinutesBetweenFixes: number;
   };
   scout: { denyRules: string[]; allowRules: string[]; skipSecurity: boolean };
   model: { id: string };
@@ -67,6 +69,7 @@ const DEFAULTS = {
     maxCooldowns: 6,
     cooldownMinutes: 30,
     idlePollMinutes: 20,
+    minMinutesBetweenFixes: 0,
   },
   scout: { denyRules: ["python:S1135"], allowRules: [] as string[], skipSecurity: true },
   dryRun: true,
@@ -115,6 +118,12 @@ function positive(obj: Obj, path: string, key: string, fallback: number): number
   return value;
 }
 
+function nonNegative(obj: Obj, path: string, key: string, fallback: number): number {
+  const value = field<number>(obj, path, key, "number", fallback);
+  if (!Number.isFinite(value) || value < 0) throw new Error(`Config field "${path}.${key}" must be a number of 0 or more`);
+  return value;
+}
+
 function stringList(obj: Obj, path: string, key: string, fallback: string[]): string[] {
   const value = obj[key];
   if (value === undefined) return [...fallback];
@@ -155,6 +164,7 @@ function parseLimits(raw: Obj): Config["limits"] {
     maxCooldowns: positive(l, "limits", "maxCooldowns", d.maxCooldowns),
     cooldownMinutes: positive(l, "limits", "cooldownMinutes", d.cooldownMinutes),
     idlePollMinutes: positive(l, "limits", "idlePollMinutes", d.idlePollMinutes),
+    minMinutesBetweenFixes: nonNegative(l, "limits", "minMinutesBetweenFixes", d.minMinutesBetweenFixes),
   };
 }
 

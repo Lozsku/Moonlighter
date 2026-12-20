@@ -133,6 +133,65 @@ describe("deadline and stop signal", () => {
   });
 });
 
+describe("pacing and the fix limit with a deadline", () => {
+  const startsOf = (t: ReturnType<typeof setup>, starts: number[]) =>
+    makeHandlers({
+      fix: async () => {
+        starts.push(t.now().getTime() - START.getTime());
+        return { kind: "advance", result: "fixed" };
+      },
+    });
+
+  it("starts jobs at least minMinutesBetweenFixes apart", async () => {
+    const t = setup({ deadline: new Date(START.getTime() + 600 * MIN) });
+    for (const key of ["a", "b", "c"]) enqueue(t.session.db, t.session.run.id, newJob(key));
+    const starts: number[] = [];
+    const reason = await runNight({ ...t.env, handlers: startsOf(t, starts), limits: { ...limits, minMinutesBetweenFixes: 20 } });
+    expect(reason).toBe("deadline reached");
+    expect(starts).toEqual([0, 20 * MIN, 40 * MIN]);
+    expect(outcomes(t.log(), "paced").map((e) => e.detail)).toEqual([
+      { nextJobAt: new Date(START.getTime() + 20 * MIN).toISOString() },
+      { nextJobAt: new Date(START.getTime() + 40 * MIN).toISOString() },
+    ]);
+  });
+
+  it("cuts the pace wait short at the deadline", async () => {
+    const t = setup({ deadline: new Date(START.getTime() + 30 * MIN) });
+    for (const key of ["a", "b", "c"]) enqueue(t.session.db, t.session.run.id, newJob(key));
+    const starts: number[] = [];
+    const reason = await runNight({ ...t.env, handlers: startsOf(t, starts), limits: { ...limits, minMinutesBetweenFixes: 20 } });
+    expect(reason).toBe("deadline reached");
+    expect(starts).toEqual([0, 20 * MIN]);
+    expect(t.sleeps).toEqual([20 * MIN, 10 * MIN]);
+    expect(listJobs(t.session.db).map((j) => j.status)).toEqual(["done", "done", "queued"]);
+  });
+
+  it("does not pace without a deadline", async () => {
+    const t = setup();
+    for (const key of ["a", "b"]) enqueue(t.session.db, t.session.run.id, newJob(key));
+    expect(await runNight({ ...t.env, limits: { ...limits, minMinutesBetweenFixes: 20 } })).toBeNull();
+    expect(t.sleeps).toEqual([]);
+  });
+
+  it("with a deadline, hitting the fix limit idles until the deadline", async () => {
+    const deadline = new Date(START.getTime() + 60 * MIN);
+    const t = setup({ deadline });
+    for (const key of ["a", "b", "c"]) enqueue(t.session.db, t.session.run.id, newJob(key));
+    const reason = await runNight({ ...t.env, limits: { ...limits, maxFixesPerNight: 2 } });
+    expect(reason).toBe("deadline reached (fix limit hit earlier)");
+    expect(t.now().getTime()).toBe(deadline.getTime());
+    expect(outcomes(t.log(), "limit_reached")[0]?.detail).toEqual({ maxFixes: 2 });
+    expect(listJobs(t.session.db).map((j) => j.status)).toEqual(["done", "done", "queued"]);
+  });
+
+  it("without a deadline, hitting the fix limit still stops with max jobs reached", async () => {
+    const t = setup();
+    for (const key of ["a", "b", "c"]) enqueue(t.session.db, t.session.run.id, newJob(key));
+    expect(await runNight({ ...t.env, limits: { ...limits, maxFixesPerNight: 2 } })).toBe("max jobs reached");
+    expect(outcomes(t.log(), "limit_reached")).toHaveLength(0);
+  });
+});
+
 describe("waiting for new work", () => {
   it("with a deadline, an empty queue sleeps, scouts again and stops at the deadline", async () => {
     const deadline = new Date(START.getTime() + 50 * MIN);

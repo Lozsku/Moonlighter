@@ -10,14 +10,15 @@
     "sonarHost": "https://sonarcloud.io"
   },
   "limits": {
-    "maxFixesPerNight": 10,
+    "maxFixesPerNight": 30,
     "maxAttemptsPerIssue": 2,
     "maxDiffLines": 60,
     "maxEffortMinutes": 30,
     "budgetUsd": 5,
     "budgetTokens": 2000000,
     "maxTokensPerAgentCall": 20000,
-    "maxConsecutiveFailures": 3
+    "maxConsecutiveFailures": 3,
+    "minMinutesBetweenFixes": 20
   },
   "tirion": { "command": "tirion", "timeoutSeconds": 900 },
   "scout": {

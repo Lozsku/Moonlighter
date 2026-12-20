@@ -26,7 +26,7 @@ describe("loadConfig", () => {
     const c = load(minimal);
     expect(c.target.baseBranch).toBe("main");
     expect(c.target.sonarHost).toBe("https://sonarcloud.io");
-    expect(c.limits).toEqual({ maxFixesPerNight: 10, maxAttemptsPerIssue: 2, maxDiffLines: 60, maxEffortMinutes: 30, budgetUsd: 5, budgetTokens: 2000000, maxTokensPerAgentCall: 20000, maxConsecutiveFailures: 3, maxCooldowns: 6, cooldownMinutes: 30, idlePollMinutes: 20 });
+    expect(c.limits).toEqual({ maxFixesPerNight: 10, maxAttemptsPerIssue: 2, maxDiffLines: 60, maxEffortMinutes: 30, budgetUsd: 5, budgetTokens: 2000000, maxTokensPerAgentCall: 20000, maxConsecutiveFailures: 3, maxCooldowns: 6, cooldownMinutes: 30, idlePollMinutes: 20, minMinutesBetweenFixes: 0 });
     expect(c.target).toMatchObject({ workDir: "state/target", setupCommand: "", testCommand: "pytest -q" });
     expect(c.tirion).toMatchObject({ command: "tirion", timeoutSeconds: 900 });
     expect(c.tirion.limitPatterns).toContain("usage limit");

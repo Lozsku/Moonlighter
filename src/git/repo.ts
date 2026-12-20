@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -47,8 +48,11 @@ export async function ensureClone(cfg: TargetConfig, opts: { cloneUrl?: string }
 
 const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
 
+/** SonarQube keys share long prefixes, so the branch uses the first 10 hex characters of the key's sha256. */
+const issueHash = (issueKey: string): string => createHash("sha256").update(issueKey).digest("hex").slice(0, 10);
+
 export function branchName(job: Pick<Job, "rule" | "issueKey">): string {
-  return `${BRANCH_PREFIX}${slug(job.rule.replaceAll(":", "-"))}-${slug(job.issueKey.slice(0, 8))}`;
+  return `${BRANCH_PREFIX}${slug(job.rule.replaceAll(":", "-"))}-${issueHash(job.issueKey)}`;
 }
 
 export function assertSafeBranch(name: string, baseBranch: string): void {
