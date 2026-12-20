@@ -11,7 +11,7 @@ Source: the hackathon page and its Rules tab (wemakedevs.org/hackathons/nightshi
 | 1 | Public GitHub repo, started during the hackathon, with a README explaining what the agents do and how to run them | ✅ README written (phase 7) | https://github.com/Lozsku/Moonlighter |
 | 2 | SonarQube Cloud project link, with the **quality gate passing on main** | ✅ passing (coverage 94.7%, 0 bugs, 0 vulnerabilities, 0 hotspots) | https://sonarcloud.io/project/overview?id=Lozsku_Moonlighter. Recheck after every push. |
 | 3 | A run log showing the agents **worked on their own for at least 6 hours** during the hackathon | ✅ 6h 29m, committed | `runs/<run-id>.jsonl` with heartbeats, to commit under `docs/evidence/` |
-| 4 | Demo video, **3 minutes or less**, showing **Tirion building the project**, **the agents at work** and **the pull-the-plug test** | ⬜ to do (shot list ready: docs/VIDEO.md) | Record Tirion building one piece interactively, plus a sped-up overnight log and `scripts/pull_the_plug.sh` |
+| 4 | Demo video, **3 minutes or less**, showing **Tirion building the project**, **the agents at work** and **the pull-the-plug test** | 🟡 silent 3:00 draft cut; voiceover to record | Record Tirion building one piece interactively, plus a sped-up overnight log and `scripts/pull_the_plug.sh` |
 | 5 | Short feedback form on Tirion and Omega | ⬜ to do | Material in `docs/JOURNAL.md` ("Tirion feedback / weird things") |
 
 ## Rules to keep

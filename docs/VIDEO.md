@@ -2,16 +2,22 @@
 
 The video must show **Tirion building the project** and **the agents running**. All footage is real terminal or browser capture: terminal footage recorded with `asciinema` and rendered with `agg`, browser footage with macOS screen recording. Long waits are sped up and labelled as such on screen.
 
-| # | Time | Shot | Source | Voiceover |
-| --- | --- | --- | --- | --- |
-| 1 | 0:00–0:15 | Title card: "Moonlighter: your repo's night shift" over the SonarQube issue list of the demo repo (30 issues) | browser | "Every repo has a backlog of small code-quality issues nobody has time for. Moonlighter fixes them overnight, while you sleep." |
-| 2 | 0:15–0:40 | Tirion building a piece of Moonlighter in its interactive UI: prompt, then edits, then tests passing | asciinema | "I built Moonlighter with Tirion, Sonar's coding agent. Claude Code planned each phase and reviewed every change; Tirion wrote the code." |
-| 3 | 0:40–0:55 | Mermaid architecture diagram from the README | browser | "Four Omega agents. Scout pulls issues from SonarQube Cloud and skips risky ones. Fixer hands each issue to Tirion. Verifier runs the tests and a fresh SonarQube scan. Reporter writes the morning report." |
-| 4 | 0:55–1:35 | `moonlighter run` on one real issue, sped up during the scan: the log scrolls through fix, test, scan, decide and open_pr | asciinema | "Here's one issue, end to end. Tirion makes a two-line fix on its own branch. The tests pass. A real SonarQube scan confirms the issue is gone and nothing new appeared. Only then does it open a PR." |
-| 5 | 1:35–1:50 | The PR on GitHub: title, one-line explanation, verification checks | browser | "Every PR says what changed and how it was verified. Nothing is ever pushed to main." |
-| 6 | 1:50–2:25 | `make plug`: start, SIGKILL mid-scan, saved state, restart, PASS table | asciinema | "Overnight means things go wrong, so I pull the plug. A kill -9 in the middle of a scan. On restart it resumes the interrupted step, skips all finished work, and creates no duplicate PRs. Every step is checkpointed in SQLite and logged to JSONL." |
-| 7 | 2:25–2:50 | MORNING_REPORT.md from the 6-hour run, scrolled | terminal or GitHub | "In the morning: what was fixed, what needs you and why, the quality gate before and after, restarts survived, and the cost. Guardrails capped fixes, attempts and tokens, and it paused itself when the plan's usage limit hit." |
-| 8 | 2:50–3:00 | Moonlighter's own SonarQube gate passing, plus the repo URL | browser | "Moonlighter's own code passes the SonarQube quality gate. Link below." |
+| # | Time | Shot (in the draft) | Voiceover |
+| --- | --- | --- | --- |
+| 1 | 0:00–0:12 | Title card | "Every repo has a backlog of small code-quality issues nobody has time for. Moonlighter fixes them overnight, while you sleep." |
+| 2 | 0:12–0:37 | Tirion adds `make watch` to Moonlighter (real recording) | "I built Moonlighter with Tirion, Sonar's coding agent. Claude Code planned each phase and reviewed every change; Tirion wrote the code. Here it adds a small feature: it reads the files, edits them and checks its work." |
+| 3 | 0:37–0:52 | Architecture diagram | "Four agents on Omega. Scout pulls issues from SonarQube Cloud and skips risky ones. Fixer hands each issue to Tirion. Verifier runs the tests and a fresh SonarQube scan. Reporter writes the morning report." |
+| 4 | 0:52–1:32 | Live dry run on one issue, with the log viewer | "Here's one issue, live. Scout finds 30 issues. Tirion makes the fix on its own branch. The tests pass. A real SonarQube scan confirms the issue is gone and nothing new appeared. Only then does the PR step run. This is a dry run, so it only says what it would open." |
+| 5 | 1:32–1:50 | PR #1 on GitHub | "Every PR says what changed and how it was verified: tests passed, the issue is gone, no new issues, two lines changed. It never pushes to main, and it never merges." |
+| 6 | 1:50–2:20 | `make plug` | "Overnight, things go wrong, so I pull the plug: kill -9 in the middle of a step. On restart it resumes the interrupted step exactly once, skips everything already finished, and creates no duplicates. Every step is checkpointed in SQLite and logged." |
+| 7 | 2:20–2:48 | The real morning report, scrolling | "This is the real report from a six-and-a-half-hour unattended run: 17 verified PRs, nothing failed, 194 heartbeats, 71 cents. It even flags the two PRs that change a public interface, because those deserve a human look." |
+| 8 | 2:48–3:00 | Outro card | "Moonlighter: your repo's night shift. Code and logs are on GitHub." |
+
+**Draft video:** `state/video/moonlighter-demo-draft.mp4`, 3:00, 1920×1080, silent, built by `state/video/build.sh`. Every terminal shot is a real asciinema recording. Captions on screen say where waits were shortened.
+
+**To finish it:**
+- Record the voiceover to the script above, about 25 seconds of speech per 30 seconds of video. Then add it in iMovie or CapCut, or give me the audio file and I'll mix it in.
+- Optional: swap the title card for a 5-second capture of the SonarQube issue list, and the outro for Moonlighter's passing quality gate. SonarQube needs a signed-in browser, so headless capture shows a blank page.
 
 ## Recording checklist
 - Terminal at 100×30, large font, dark theme. Clear the screen before each take.
