@@ -146,33 +146,65 @@ The unit tests include a two-process version: a child process is SIGKILLed mid-s
 
 ## Sample morning report
 
-From a real dry run against the [demo target](https://github.com/Lozsku/moonlighter-demo-target), a small Python package with about 30 planted SonarQube issues:
+This is the real report from the **6h 29m unattended run** on 20 Dec 2026 against the [demo target](https://github.com/Lozsku/moonlighter-demo-target), a small Python package with planted SonarQube issues. The run log is in [`docs/evidence/six-hour-run/`](docs/evidence/six-hour-run/). (The report shown here was regenerated from the saved state with a later version of the renderer. The one written at the end of the run is kept next to it.)
 
 ```markdown
 # 🌙 Moonlighter morning report
 
-_Sunday, 20 December 2026 · run `run-20261219T224526382Z`_
+_Sunday, 20 December 2026 · run `run-20261220T054951200Z`_
 
-**Fixed 1 of 30 issues while you slept (dry run: no PRs opened).**
+**Fixed 17 issues tonight. Every fixable issue now has a PR.**
 
-> Good morning, we fixed 1 of 30 found issues in a dry run with 25 queued, stopping when the max jobs limit was reached.
+> Good morning, our overnight run fixed 17 issues before reaching the deadline, so every fixable issue now has a PR and 3 were skipped.
 
 ## At a glance
 
 | | |
 |---|---|
-| Window | Sun 20 Dec 04:15 → 04:16 (40s) |
+| Window | Sun 20 Dec 11:19 → 17:49 (6h 29m) |
 | Restarts survived | 0 |
 | Quality gate | ✅ OK → ✅ OK |
-| Issues | 30 found · 1 fixed · 0 needs human · 0 failed · 0 skipped · 25 left in queue |
-| Tokens and cost | 60,196 tokens · ≈ $0.04 |
+| Issues | 30 found · 17 fixed tonight · 10 fixed earlier · 0 need you · 3 skipped · 0 left |
+| Tokens and cost | 1,237,640 tokens · ≈ $0.71 |
 
-## ✅ Fixed (1)
+## ✅ Fixed (17)
 
-- dry run: branch `moonlighter/python-s5754-aakqkudi`: Replace bare except clause with KeyError to avoid catching SystemExit. · `python:S5754` at `tidepool/invoices.py:41`
+- [PR #24](https://github.com/Lozsku/moonlighter-demo-target/pull/24): Remove the unused verbose_flag local variable from the _cmd_invoice function. · `python:S1481` at `tidepool/cli.py:13`
+- [PR #21](https://github.com/Lozsku/moonlighter-demo-target/pull/21): Exclude dots from the domain part of the email regex to prevent non-linear backtracking. · `python:S8786` at `tidepool/customers.py:9`
+- [PR #18](https://github.com/Lozsku/moonlighter-demo-target/pull/18): Combine identical conditional branches in evaluate_tier_upgrade into a single logical OR condition. · `python:S1871` at `tidepool/customers.py:56`
+- [PR #11](https://github.com/Lozsku/moonlighter-demo-target/pull/11): Combine nested if statement into the enclosing elif condition using the and operator. · `python:S1066` at `tidepool/customers.py:60`
+- [PR #19](https://github.com/Lozsku/moonlighter-demo-target/pull/19): Merge identical conditional branches returning gold into a single branch using a logical OR operator. · `python:S1871` at `tidepool/customers.py:68`
+- [PR #25](https://github.com/Lozsku/moonlighter-demo-target/pull/25): Remove the unused original variable from the reserve function. · `python:S1481` at `tidepool/inventory.py:7`
+- [PR #12](https://github.com/Lozsku/moonlighter-demo-target/pull/12): `python:S125` at `tidepool/inventory.py:20`
+- [PR #13](https://github.com/Lozsku/moonlighter-demo-target/pull/13): `python:S1066` at `tidepool/inventory.py:30`
+- [PR #14](https://github.com/Lozsku/moonlighter-demo-target/pull/14): `python:S1172` at `tidepool/invoices.py:33`
+- [PR #26](https://github.com/Lozsku/moonlighter-demo-target/pull/26): Remove the unused generated_at local variable and date import from render_invoice. · `python:S1481` at `tidepool/invoices.py:34`
+- [PR #22](https://github.com/Lozsku/moonlighter-demo-target/pull/22): Rename local variable lineTotal to snake_case line_amount to comply with Python naming conventions. · `python:S117` at `tidepool/invoices.py:43`
+- [PR #23](https://github.com/Lozsku/moonlighter-demo-target/pull/23): Replace consecutive out.append calls with a single out.extend call containing the formatted invoice elements. · `python:S9454` at `tidepool/invoices.py:51`
+- [PR #15](https://github.com/Lozsku/moonlighter-demo-target/pull/15): `python:S125` at `tidepool/pricing.py:30`
+- [PR #16](https://github.com/Lozsku/moonlighter-demo-target/pull/16): Combine the nested coupon check into the bronze tier elif condition using an and operator. · `python:S1066` at `tidepool/pricing.py:59`
+- [PR #27](https://github.com/Lozsku/moonlighter-demo-target/pull/27): Remove the unused local variable unused_total from summarize_orders. · `python:S1481` at `tidepool/reports.py:30`
+- [PR #17](https://github.com/Lozsku/moonlighter-demo-target/pull/17): `python:S1763` at `tidepool/reports.py:80`
+- [PR #20](https://github.com/Lozsku/moonlighter-demo-target/pull/20): Rename function getTopSkus to get_top_skus to comply with the snake_case naming convention. · `python:S1542` at `tidepool/reports.py:83`
+- ⚠️ Worth a human look: PR #20 renames a public function; PR #14 removes a function parameter
+
+## ⏭️ Skipped on purpose (3)
+
+- rule on deny list: python:S1135 ×2
+- estimated effort 32min is over the 30min limit for unattended fixes
+
+## 🌙 How the night went
+
+- Worked until the deadline (17:49 local)
+- Paced: at least 20 min between fixes
+- 194 heartbeats logged.
+- Longest silent gap: 2m 00s.
+
+---
+_Log: [runs/run-20261220T054951200Z.jsonl](runs/run-20261220T054951200Z.jsonl) · [SonarQube project](https://sonarcloud.io/project/issues?id=Lozsku_moonlighter-demo-target)_
 ```
 
-The verification behind that fix: tests passed; SonarQube no longer reports `python:S5754` (30 issues down to 29); 0 new issues; diff of 2 lines.
+Every PR passed the same checks: tests pass, SonarQube no longer reports the issue on a fresh scan of the branch, no new issues, and the diff is under the size limit. Moonlighter **opens PRs and never merges**. The "worth a human look" line is why: renaming a public function passes every check in this repo but can still break code elsewhere.
 
 ## Development
 

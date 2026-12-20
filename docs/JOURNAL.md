@@ -169,3 +169,33 @@ Result: 42 tests, about 99% line coverage on `src/`. They passed three runs in a
 - **Verified after the fix:** a live dry run recorded 60,196 tokens (≈ $0.04). Gemini wrote the explanation ("Replace bare except clause with KeyError to avoid catching SystemExit."), and gate-after was recorded.
 - **Plan-limit handling** matches substrings in Tirion's error text, since Tirion doesn't document its wording for usage-limit errors. Unknown systemic failures still trip the circuit breaker, which now pauses (up to 6 times) instead of ending the night.
 - **Omega's role is narrower than the phase 1 diagram claimed.** It runs the model agents (`runAgent` with a spend budget) and runs Tirion as a sandboxed subagent. Per-job checkpoints are Moonlighter's own SQLite runner: Omega's workflow resume re-runs a tool step that was in flight (cookbook 39), which we need anyway. The README describes it as built.
+
+### The real runs
+
+| Run | Window | Result |
+| --- | --- | --- |
+| First real run (`docs/evidence/first-real-run/`) | 04:28 → 04:38 IST, **10 min** | 10 verified PRs (#1–#10), 755k tokens, ≈ $0.46 |
+| Six-hour run (`docs/evidence/six-hour-run/`) | 11:19 → 17:49 IST, **6h 29m** | 17 verified PRs (#11–#27), 0 rejected, 0 failed, 194 heartbeats, longest gap 2 min, 1.24M tokens, ≈ $0.71 |
+
+**Mistake: the first "overnight" run ended after 10 minutes.**
+- `maxFixesPerNight: 10` was reached at about one fix per minute, and the fix limit beat `--until`.
+- The fix (`sess_60e68a08c6c1e292`):
+  - pace fixes with `minMinutesBetweenFixes` (20). PRs trickle in rather than landing all at once, which also keeps Tirion under the plan's rolling limit.
+  - with a deadline, hitting the fix limit idles instead of exiting.
+- The six-hour run then paced 17 fixes until 15:11, and idle-polled SonarQube every 20 min until the deadline.
+
+**Review catch from the real PR list: branch-name collisions.**
+- Three branches ended in `aakqkudt`: SonarQube issue keys share long prefixes, and the branch used the first 8 characters. Two same-rule issues could have shared a branch and "reused" each other's PR.
+- Fix: hash the full key into the branch name.
+
+**Report polish (`sess_0b143d8b5206201c`), from reading the real report:**
+- The counts didn't add up across runs, so it now shows "fixed earlier".
+- The wording was "stopped early: deadline reached", which isn't early.
+- Fallback explanations were repetitive.
+- It now flags API-visible fixes: PR #20 renames a public function, and PR #14 removes a parameter.
+
+**Gemini free tier:** 4 of 17 explanations fell back to the deterministic text, probably rate limits. The fallback did its job.
+
+**Fix quality, spot-checked:**
+- The fixes are minimal and idiomatic: `except (ValueError, TypeError)`, merged `if`s, extracted constants, and helper functions for S3776.
+- Several PRs touch the same file, so they conflict with each other once one is merged. A future version could rebase the remaining open PRs after a merge.
