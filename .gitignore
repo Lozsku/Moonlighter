@@ -164,9 +164,5 @@ vite.config.ts.timestamp-*
 /MORNING_REPORT.md
 moonlighter.config.json
 
-# demo video: recordings, intermediates and output stay local
-/video/.venv/
-/video/assets/
-/video/build/
-/video/out/
-/video/**/__pycache__/
+# demo video workspace stays local (not committed)
+/video/

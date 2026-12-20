@@ -228,7 +228,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck, tests with coverage and the Sona
 | `src/sonar` | SonarQube Cloud client, scanner wrapper |
 | `src/git` | clone/branch/commit/push guards, GitHub client |
 | `src/guardrails` | retry with backoff, HTTP helpers |
-| `docs/` | architecture, verified SonarQube API notes, build journal, video plan |
+| `docs/` | architecture, verified SonarQube API notes, build journal, evidence, submission checklist |
 
 ## AI tools used
 
