@@ -11,7 +11,7 @@ Source: the hackathon page and its Rules tab (wemakedevs.org/hackathons/nightshi
 | 1 | Public GitHub repo, started during the hackathon, with a README explaining what the agents do and how to run them | ✅ done | https://github.com/Lozsku/Moonlighter. README covers the problem, a Mermaid diagram, Tirion and Omega usage, setup, the overnight run, the pull-the-plug test, the real morning report, and "AI tools used". |
 | 2 | SonarQube Cloud project link, with the **quality gate passing on main** | ✅ passing (coverage 91.1%, 0 bugs, 0 vulnerabilities, 0 hotspots, 0% duplication) | https://sonarcloud.io/project/overview?id=Lozsku_Moonlighter. CI runs the scan on every push. Recheck after the last push. |
 | 3 | A run log showing the agents **worked on their own for at least 6 hours** during the hackathon | ✅ 6h 29m | [`docs/evidence/six-hour-run/`](evidence/six-hour-run/): 11:19 → 17:49 IST on 20 Dec, 194 heartbeats, longest gap 2 min, 17 verified PRs, no human input. The earlier 10-minute run is in [`docs/evidence/first-real-run/`](evidence/first-real-run/). |
-| 4 | Demo video, **3 minutes or less**, showing **Tirion building the project**, **the agents at work** and **the pull-the-plug test** | 🟡 silent 3:00 cut ready; voiceover to record | Kept locally in `video/` (not committed): `video/out/moonlighter-demo.mp4`, narration in `video/VIDEO.md`, rebuild with `bash video/build.sh`. Upload it (e.g. YouTube, unlisted) and put the link in the README and the submission. |
+| 4 | Demo video, **3 minutes or less**, showing **Tirion building the project**, **the agents at work** and **the pull-the-plug test** | 🟡 final video done (2:53, with voiceover); to upload | Kept locally (not committed): `video/out/moonlighter-demo-final.mp4`. Upload it (e.g. YouTube, unlisted) and put the link in the README and the submission. |
 | 5 | Short feedback form on Tirion and Omega | ⬜ to do | Material in `docs/JOURNAL.md` (see "Feedback for the form" below) |
 
 ## Rules to keep
@@ -36,18 +36,17 @@ Source: the hackathon page and its Rules tab (wemakedevs.org/hackathons/nightshi
 | 25 | Omega use: agent roles, saved progress, a long unattended run with a readable log | Scout, Fixer, Verifier and Reporter; SQLite checkpoints; JSONL log with heartbeats; the 6h 29m run; `make watch` for a live view |
 | 20 | How well the two work together ("Best: Omega agents hand every change to Tirion, and nothing merges until SonarQube passes it") | The Fixer hands every edit to Tirion through Omega's subagent runner. The Verifier requires passing tests and a fresh SonarQube scan with the issue gone and no new issues. Only verified fixes become PRs, and nothing is merged automatically. |
 | 20 | "Would a real team leave this running?" | Guardrails: fix, attempt, token and cost limits; retries with backoff; circuit breaker; plan-limit pause and resume; pacing; dry run. Plus the skip-with-reason list, and a morning report that flags API-visible changes for a human. |
-| 10 | Demo video | 3:00 cut covering Tirion building, the animated architecture, a live fix, a real PR, the pull-the-plug test and the real morning report |
+| 10 | Demo video | 2:53 video with voiceover covering Tirion building, the animated architecture, a live fix, a real PR, the pull-the-plug test and the real morning report |
 
 The tie-break is the "work together" score. For top finalists, the judges run the pull-the-plug test themselves; `make plug` needs no credentials.
 
 ## Before submitting
 
-1. Record the voiceover from `video/VIDEO.md` and add it to `video/out/moonlighter-demo.mp4`.
-2. Upload the video and add its link to the README.
-3. Rotate the SonarQube token, then check that CI still passes and the quality gate is still OK.
-4. Fill in the feedback form.
-5. Leave the 27 PRs on the demo repo open until judging is over.
-6. Submit on the WeMakeDevs page: repo link, SonarQube project link, video link, and the run log (`docs/evidence/six-hour-run/`).
+1. Upload `video/out/moonlighter-demo-final.mp4` and add its link to the README.
+2. Rotate the SonarQube token, then check that CI still passes and the quality gate is still OK.
+3. Fill in the feedback form.
+4. Leave the 27 PRs on the demo repo open until judging is over.
+5. Submit on the WeMakeDevs page: repo link, SonarQube project link, video link, and the run log (`docs/evidence/six-hour-run/`).
 
 ## Feedback for the form
 
